@@ -94,3 +94,8 @@ test('docs and site never mention analytics or third-party trackers', () => {
   for (const f of ['docs/index.html', 'docs/demo.html', 'docs/setup.html', 'docs/reference.html', 'docs/docs.html', 'web/index.html'])
     assert.ok(!/goatcounter|google-analytics|gtag\(/i.test(read(f)), f);
 });
+
+test('WiFi keeps modem sleep, which Bluetooth needs (found on a XIAO: setSleep(false) aborts the BT controller at boot)', () => {
+  for (const f of ['src/net.cpp', 'src/main.cpp', 'src/stream.cpp', 'src/camera.cpp'])
+    assert.ok(!/setSleep\(\s*(false|WIFI_PS_NONE)|esp_wifi_set_ps\(\s*WIFI_PS_NONE/.test(read(f).replace(/\/\/.*$/gm, '')), f);
+});

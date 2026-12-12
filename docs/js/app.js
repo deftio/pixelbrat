@@ -353,6 +353,9 @@
     '.pb_toast.pb_bad': { borderLeftColor: 'var(--pb-bad)' },
     '.pb_foot': { textAlign: 'center', color: 'var(--pb-muted)', fontSize: '12px', padding: '18px' },
     '.pb_embedded .pb_top': { top: '52px' },
+    // on the website, line up with the site's column (docs/site.js: 1180px, 24px padding)
+    '.pb_embedded .pb_top_in, .pb_embedded .pb_nav, .pb_embedded .pb_main': { maxWidth: '1180px', marginLeft: 'auto', marginRight: 'auto', paddingLeft: '24px', paddingRight: '24px' },
+    '.pb_embedded .pb_banner': { paddingLeft: 'max(24px, calc((100% - 1180px) / 2 + 24px))', paddingRight: '24px' },
     '@media (max-width: 760px)': { '.pb_embedded .pb_top': { position: 'static' } },
     '@media (max-width: 900px)': { '.pb_grid': { gridTemplateColumns: '1fr' }, '.pb_stage_pair': { gridTemplateColumns: '1fr' }, '.pb_chips .pb_chip_opt': { display: 'none' } },
     '@media (prefers-reduced-motion: reduce)': { '*': { transition: 'none !important', animation: 'none !important' } }

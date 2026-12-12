@@ -105,7 +105,7 @@
 
     // ---- content ----
     '.ps_main': { ...column, padding: '20px 24px 8px' },
-    '.ps_narrow': { maxWidth: '820px' },
+    '.ps_narrow > *': { maxWidth: '820px' },
     '.ps_card': { background: 'var(--ps-surface)', border: '1px solid var(--ps-border)', borderRadius: '10px', margin: '0 0 18px', overflow: 'hidden' },
     '.ps_card_head': { background: 'var(--ps-head)', borderBottom: '1px solid var(--ps-border)', borderLeft: '4px solid var(--ps-accent)', padding: '10px 18px',
       display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' },
@@ -186,7 +186,7 @@
       '.ps_toc': { position: 'static', maxHeight: 'none' }
     },
     '@media (max-width: 760px)': {
-      '.ps_topnav_in': { gap: '4px 8px', padding: '6px 12px 4px', height: 'auto', flexWrap: 'wrap' },
+      '.ps_topnav_in': { gap: '4px 8px', padding: '6px 24px 4px', height: 'auto', flexWrap: 'wrap' },
       '.ps_tabs': { order: 3, width: '100%', justifyContent: 'space-between' },
       '.ps_topnav a.ps_tab': { padding: '6px 6px', fontSize: '13px' },
       '.ps_doc h2, .ps_doc h3': { scrollMarginTop: '92px' }

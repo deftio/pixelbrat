@@ -764,7 +764,9 @@ void netBegin() {
   WiFi.setAutoReconnect(false);   // wifiLoop() retries, gently around access point users
   WiFi.mode(WIFI_STA);
   WiFi.setHostname(settings.name.c_str());
-  WiFi.setSleep(false);           // modem sleep costs a lot of streaming throughput
+  // Keep the default light modem sleep (WIFI_PS_MIN_MODEM). Bluetooth is always on, and with both radios IDF
+  // requires modem sleep: setSleep(false) makes the Bluetooth controller abort at boot (coex_core_enable).
+  WiFi.setSleep(true);
   if (settings.ssid.length()) staBegin();
   else staAttemptMs = millis();
 

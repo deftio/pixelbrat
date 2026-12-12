@@ -47,30 +47,33 @@ bool settingsNameValid(const char* n) {
   return true;
 }
 
+// Preferences logs an error for each string or blob key it cannot find, and a new board has none.
+static String str(const char* key, const char* def) { return prefs.isKey(key) ? prefs.getString(key, def) : String(def); }
+
 void settingsLoad() {
   defaultsFeatures();
   prefs.begin(NS, false);
-  settings.name = prefs.getString("name", PB_HOSTNAME);
-  settings.ssid = prefs.getString("ssid", "");
-  settings.pass = prefs.getString("pass", "");
-  settings.apPass = prefs.getString("appass", "");
+  settings.name = str("name", PB_HOSTNAME);
+  settings.ssid = str("ssid", "");
+  settings.pass = str("pass", "");
+  settings.apPass = str("appass", "");
   settings.apFallback = prefs.getBool("apfb", true);
-  settings.authPass = prefs.getString("auth", "");
-  settings.board = prefs.getString("board", "");
+  settings.authPass = str("auth", "");
+  settings.board = str("board", "");
   settings.cors = prefs.getBool("cors", false);
   settings.ntp = prefs.getBool("ntp", false);
   settings.framesize = prefs.getUChar("fsize", PB_DEFAULT_FRAMESIZE);
   settings.fps = prefs.getUChar("fps", PB_DEFAULT_FPS);
   settings.streamOn = prefs.getBool("stream", true);
-  if (prefs.getBytesLength("ctl") == sizeof(settings.ctl)) prefs.getBytes("ctl", settings.ctl, sizeof(settings.ctl));
+  if (prefs.isKey("ctl") && prefs.getBytesLength("ctl") == sizeof(settings.ctl)) prefs.getBytes("ctl", settings.ctl, sizeof(settings.ctl));
   settings.motionOn = prefs.getBool("mon", false);
   settings.mThreshold = prefs.getUChar("mthr", 25);
-  settings.mArea = prefs.getFloat("marea", 2.0f);
+  settings.mArea = prefs.isKey("marea") ? prefs.getFloat("marea", 2.0f) : 2.0f;   // getFloat is a blob read
   settings.mCooldownS = prefs.getUShort("mcool", 10);
   settings.mIntervalMs = prefs.getUShort("mint", 250);
   settings.mAction = prefs.getUChar("mact", MA_EVENT);
   settings.mClipS = prefs.getUShort("mclip", 10);
-  if (prefs.getBytesLength("roi") == sizeof(settings.roi)) prefs.getBytes("roi", settings.roi, sizeof(settings.roi));
+  if (prefs.isKey("roi") && prefs.getBytesLength("roi") == sizeof(settings.roi)) prefs.getBytes("roi", settings.roi, sizeof(settings.roi));
   settings.tlInterval = prefs.getULong("tlint", 5000);
   settings.tlCount = prefs.getULong("tlcnt", 0);
   settings.tlDuration = prefs.getULong("tldur", 0);
