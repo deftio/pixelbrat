@@ -1,0 +1,159 @@
+#include "help.h"
+
+#include <ctype.h>
+#include <string.h>
+#include <strings.h>
+
+namespace pb {
+
+// Keep in step with kCommands in src/cli.cpp (tests/js/consistency.test.mjs checks it).
+// Top-level commands first, in the order `help` lists them; sub-topics after their command.
+const HelpEntry HELP[] = {
+    {"help", "list commands, or explain one: help cam resolution", "help\nhelp <command>\nhelp <command> <subcommand>",
+     "Every command explains itself: arguments, ranges, units, defaults and an example.", "help cam\nhelp cam resolution"},
+    {"info", "device name, firmware, board, sensor and id", "info", "", ""},
+    {"version", "firmware and library versions", "version", "", ""},
+    {"status", "one-screen summary: camera, stream, storage, network", "status", "", ""},
+    {"capabilities", "what this camera can do (as /api/capabilities)", "capabilities",
+     "Lists the sensor, resolutions, formats, controls, storage, transports and features found at boot.\n"
+     "Anything that cannot be determined reliably is shown as unknown.",
+     ""},
+    {"uptime", "time since boot", "uptime", "", ""},
+    {"stats", "frame rate, throughput, dropped frames, memory, network", "stats",
+     "Measured figures, not targets: actual FPS depends on resolution, quality, light, exposure,\n"
+     "network throughput and recording.",
+     ""},
+    {"reboot", "restart the camera", "reboot", "Over Bluetooth and the web console this needs trust (see help auth).", ""},
+
+    {"cam", "camera: info, resolution, fps, quality, controls, capture",
+     "cam info | status | resolutions | formats | controls\n"
+     "cam resolution [list | <w> <h> | <name>]\n"
+     "cam fps [list | <n> | 0]\n"
+     "cam quality [1-100]\n"
+     "cam <control> [value]\n"
+     "cam capture [save]\n"
+     "cam reset",
+     "Changes apply at once and are saved (see config). Controls depend on the sensor: `cam controls`\n"
+     "lists the ones this camera has, with ranges, defaults and current values.",
+     "cam resolution 640 480\ncam quality 80\ncam exposure_auto off\ncam exposure 300"},
+    {"cam info", "sensor model, id, maximum resolution, formats", "cam info", "", ""},
+    {"cam status", "current resolution, fps target and measured, quality, frame counters", "cam status", "", ""},
+    {"cam resolution", "set or query the capture resolution",
+     "cam resolution\ncam resolution list\ncam resolution <width> <height>\ncam resolution <name>",
+     "Use \"cam resolution list\" to display resolutions supported by the installed camera.\n"
+     "Names are the driver's: QQVGA, QVGA, VGA, SVGA, XGA, HD, SXGA, UXGA, ...",
+     "cam resolution 640 480\ncam resolution svga"},
+    {"cam resolutions", "resolutions the installed sensor supports", "cam resolutions", "Same as cam resolution list.",
+     ""},
+    {"cam formats", "pixel formats delivered (JPEG)", "cam formats",
+     "Pixelbrat streams and stores JPEG straight from the sensor; no re-encoding on the device.", ""},
+    {"cam fps", "target frame rate (a cap; 0 = as fast as possible)", "cam fps\ncam fps list\ncam fps <1-60>\ncam fps 0",
+     "The target is a cap applied when frames are taken from the sensor. What you get is measured and shown\n"
+     "separately; it depends on resolution, quality, exposure (dark scenes are slower) and the network.",
+     "cam fps 15"},
+    {"cam quality", "JPEG quality, 1-100 (higher is better and larger)", "cam quality\ncam quality <1-100>",
+     "Maps linearly onto the driver's 4-63 scale (lower is better there). Very high quality at large\n"
+     "resolutions can overflow the frame buffer; the driver then drops frames.",
+     "cam quality 80"},
+    {"cam controls", "every control this sensor supports: range, default, current", "cam controls", "", ""},
+    {"cam capture", "take a photo: details, or save it to the SD card", "cam capture\ncam capture save",
+     "Without `save` it prints the frame's size, sequence number and timestamp. Download photos over\n"
+     "WiFi with GET /capture.",
+     ""},
+    {"cam reset", "restore the default camera settings", "cam reset", "", ""},
+
+    {"stream", "the MJPEG stream on port 81: start, stop, status, stats", "stream start | stop | status | stats",
+     "`stream stop` disconnects viewers and refuses new ones until `stream start`. Open the stream at\n"
+     "http://<camera>:81/stream (GET /stream on port 80 redirects there).",
+     ""},
+    {"stream stats", "resolution, target and measured fps, frame size, throughput, drops, clients", "stream stats", "",
+     ""},
+
+    {"record", "video to the SD card (MJPEG AVI): start, stop, status", "record start [seconds] [fps]\nrecord stop\nrecord status\nrecord formats",
+     "Records to /videos/<time>.avi while it runs, with or without a browser attached. Files roll over\n"
+     "at 1 GB. Needs a mounted SD card; without one, record in the browser instead.",
+     "record start\nrecord start 60 10"},
+    {"timelapse", "photos at an interval to the SD card", "timelapse start <interval_ms> [count] [duration_s]\ntimelapse stop\ntimelapse status",
+     "Saves /timelapse/<time>/frame_00001.jpg, ... Stops after count photos or duration seconds\n"
+     "(0 = no limit). Runs without a browser. Needs a mounted SD card.",
+     "timelapse start 5000\ntimelapse start 60000 0 86400"},
+    {"motion", "motion-triggered capture: enable, threshold, area, action", "motion enable | disable | status\n"
+     "motion threshold <1-255>\nmotion area <0.1-100 %>\nmotion cooldown <seconds>\nmotion interval <ms>\n"
+     "motion action event | photo | clip [seconds]\nmotion roi <x> <y> <w> <h>   (fractions 0-1)\nmotion roi off",
+     "Compares each checked frame (at reduced size) with a slowly adapting background. Threshold is the\n"
+     "luminance change per cell; area is the share of cells that must change. Actions: event (notify only),\n"
+     "photo (save a JPEG), clip (record a short video). Photo and clip need an SD card.",
+     "motion threshold 25\nmotion area 2\nmotion action photo\nmotion enable"},
+
+    {"fs", "files on the SD card: info, ls, stat, rm, mkdir", "fs info\nfs ls [dir]\nfs stat <path>\nfs rm <path>\nfs mkdir <dir>\nfs mount | unmount",
+     "Paths are absolute, like /videos/20261212-120000.avi. rm removes a file or an empty directory.", "fs ls /timelapse"},
+    {"fs info", "card present, mounted, type, capacity, used, free", "fs info", "", ""},
+
+    {"wifi", "WiFi: status, scan, connect, access point", "wifi status\nwifi scan\nwifi connect <ssid> [password]\nwifi forget\n"
+     "wifi ap [on | off]\nwifi ap password <8-63 chars>\nwifi fallback on | off",
+     "Quote names with spaces: wifi connect \"My Network\" \"my password\". With fallback on (default) the\n"
+     "camera starts its own access point when no network is saved or the saved one cannot be reached.\n"
+     "Changing WiFi needs trust (see help auth).",
+     "wifi connect \"My Network\" \"secret\"\nwifi ap on"},
+    {"ble", "Bluetooth: status and the WiFi setup window", "ble status\nble open | close",
+     "The camera is discoverable for WiFi setup and its Bluetooth console, under the device name (see name).\n"
+     "WiFi credentials are accepted\n"
+     "over Bluetooth only while the setup window is open: no WiFi saved, WiFi down, 5 minutes after boot,\n"
+     "or 5 minutes after `ble open` / a long press on BOOT.",
+     ""},
+    {"name", "device name: mDNS (<name>.local), Bluetooth and access point", "name\nname <name>",
+     "Letters, digits and '-', up to 24 characters. Applies after a reboot.", "name pixelbrat-garage"},
+    {"config", "settings: show, save, reset", "config show\nconfig save\nconfig reset\nconfig reset all",
+     "Settings are saved automatically a moment after they change; `config save` writes them now.\n"
+     "`config reset` restores camera and feature defaults; `config reset all` also forgets WiFi and the password.",
+     ""},
+    {"time", "device clock: show, set, NTP", "time\ntime set <epoch seconds>\ntime ntp on | off",
+     "File names use the clock (UTC) when it is set. The web app sets it from your browser when it connects;\n"
+     "NTP is off by default (no outside services unless you ask).",
+     ""},
+    {"auth", "web password: status, set, off", "auth status\nauth set <password>\nauth off",
+     "With a password set, the web app, the API and the stream ask for it (HTTP Basic, user name ignored).\n"
+     "Commands that change WiFi, the name, the password or the board, or reboot, need trust: the USB console,\n"
+     "the Bluetooth console while the setup window is open, or the web console with a password set (or\n"
+     "through the camera's own access point).",
+     "auth set correct-horse"},
+    {"board", "board profile: pins, SD wiring, LED", "board\nboard list\nboard <name>",
+     "Every build knows every board; choosing another one saves it and reboots.", "board list"},
+};
+const size_t HELP_COUNT = sizeof(HELP) / sizeof(HELP[0]);
+
+// Compare topic strings ignoring case and runs of spaces.
+static bool topicEq(const char* a, const char* b) {
+  while (*a == ' ') a++;
+  while (*b == ' ') b++;
+  while (*a && *b) {
+    if (*a == ' ' || *b == ' ') {
+      if (*a != ' ' || *b != ' ') return false;
+      while (*a == ' ') a++;
+      while (*b == ' ') b++;
+      continue;
+    }
+    if (tolower((unsigned char)*a) != tolower((unsigned char)*b)) return false;
+    a++;
+    b++;
+  }
+  while (*a == ' ') a++;
+  while (*b == ' ') b++;
+  return *a == '\0' && *b == '\0';
+}
+
+const HelpEntry* helpFind(const char* topic) {
+  if (!topic) return nullptr;
+  for (size_t i = 0; i < HELP_COUNT; i++)
+    if (topicEq(HELP[i].topic, topic)) return &HELP[i];
+  return nullptr;
+}
+
+const char* helpSummary(const char* command) {
+  const HelpEntry* e = helpFind(command);
+  return e ? e->summary : "";
+}
+
+bool helpIsCommand(const HelpEntry& e) { return strchr(e.topic, ' ') == nullptr; }
+
+}  // namespace pb

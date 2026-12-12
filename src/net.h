@@ -1,0 +1,41 @@
+// Network: WiFi (station with access point fallback), mDNS, the HTTP API on port 80,
+// Server-Sent Events (/api/events) and the WebSocket console (/ws).
+#pragma once
+#include <Arduino.h>
+
+#include "core/json.h"
+
+void netBegin();
+void netLoop();
+
+// ---- WiFi ----
+const char* netStateText();     // "connected", "connecting", "access point", "offline"
+bool netStaConnected();
+bool netApActive();
+String netIp();                 // station address, "" if not connected
+String netApIp();               // access point address, "" if off
+String netApSsid();
+String netSsid();               // the saved network
+int netRssi();
+void netConnect(const String& ssid, const String& pass);   // saves and connects
+void netForget();
+void netSetAp(bool on);         // force the access point on, or back to automatic
+bool netApForced();
+void netSettingsChanged();      // CORS etc.
+void netWifiJson(pb::JsonWriter& w, bool withScan);
+bool netScanStart();            // async; results in netWifiJson
+void netScanPrint(Print& out);  // blocking scan (console)
+bool netScanning();
+String netScanCompact(size_t maxLen);   // [["ssid",rssi,secure],...] for Bluetooth
+
+// ---- web clients ----
+int netEventClients();
+int netWsClients();
+void netWsSend(uint32_t id, const char* text, size_t len);   // loop task only
+void netWsClose(uint32_t id);
+
+// ---- access control ----
+// A request may proceed: no password set, or the Authorization header (Basic, user
+// name ignored) or the stream token carries it.
+bool netAuthorized(const String& authHeader, const String& token);
+String netStreamToken();        // "" when no password is set

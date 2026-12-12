@@ -1,0 +1,18 @@
+name: Feature request
+description: Suggest something Pixelbrat could do
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like it to do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What for? (the problem it solves)
+  - type: textarea
+    id: how
+    attributes:
+      label: Ideas on how (optional)

@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en" class="bw_theme_alt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pixelbrat reference: HTTP API, console commands, camera controls, boards</title>
+<meta name="description" content="The Pixelbrat HTTP API, event stream, MJPEG stream, console commands, camera controls, resolutions, board pin maps and Bluetooth services.">
+<link rel="canonical" href="https://deftio.github.io/pixelbrat/reference.html">
+<meta name="robots" content="index,follow">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0a0e1a">
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Pixelbrat">
+<meta property="og:title" content="Pixelbrat reference">
+<meta property="og:description" content="The Pixelbrat HTTP API, event stream, MJPEG stream, console commands, camera controls, resolutions, board pin maps and Bluetooth services.">
+<meta property="og:url" content="https://deftio.github.io/pixelbrat/reference.html">
+<meta property="og:image" content="https://deftio.github.io/pixelbrat/img/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Pixelbrat logo next to its web app showing a live camera picture">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Pixelbrat reference">
+<meta name="twitter:description" content="The Pixelbrat HTTP API, event stream, MJPEG stream, console commands, camera controls, resolutions, board pin maps and Bluetooth services.">
+<meta name="twitter:image" content="https://deftio.github.io/pixelbrat/img/og.png">
+<script src="vendor/bitwrench.umd.min.js"></script>
+<script src="site.js"></script>
+</head>
+<body>
+
+<header class="ps_topnav">
+  <nav class="ps_topnav_in" aria-label="Main">
+    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.0</span></a>
+    <div class="ps_tabs">
+      <a href="./" class="ps_tab">Home</a>
+      <a href="demo.html" class="ps_tab">Demo</a>
+      <a href="setup.html" class="ps_tab">Setup</a>
+      <a href="reference.html" class="ps_tab ps_active" aria-current="page">Reference</a>
+      <a href="docs.html" class="ps_tab">Docs</a>
+    </div>
+    <div class="ps_topnav_right">
+      <a href="https://github.com/deftio/pixelbrat" class="ps_icon_btn" title="Source on GitHub" aria-label="Source on GitHub"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></svg></a>
+      <button type="button" class="ps_icon_btn ps_theme" title="Light or dark" aria-label="Switch light or dark theme"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+    </div>
+  </nav>
+</header>
+
+<div class="ps_pagehead"><div class="ps_pagehead_in">
+  <h1>Reference</h1>
+  <p>Every HTTP route, console command, camera control, resolution and board pin map, generated from the firmware's own tables (<code>src/core/*.cpp</code>), so this page matches the code.</p>
+  <p class="ps_small" style="margin-top:8px"><a href="#api">HTTP API</a> · <a href="#events">Events</a> · <a href="#stream">Stream</a> · <a href="#commands">Commands</a> · <a href="#controls">Controls</a> · <a href="#resolutions">Resolutions</a> · <a href="#boards">Boards</a> · <a href="#ble">Bluetooth</a></p>
+</div></div>
+
+<main class="ps_main">
+<section id="events" class="ps_card" aria-labelledby="events-h">
+  <div class="ps_card_head"><h2 id="events-h">Events</h2></div>
+  <div class="ps_card_body">
+    <p><code>GET /api/events</code> is a Server-Sent Events stream. It sends <code>status</code> on connect and every 2 seconds (the same JSON as <code>GET /api/status</code>), and these as they happen:</p>
+    <table>
+      <thead><tr><th>Event</th><th>When</th><th>Data</th></tr></thead>
+      <tbody>
+        <tr><td><code>record</code></td><td>every second while recording, and when it stops</td><td>as <code>GET /api/record</code></td></tr>
+        <tr><td><code>timelapse</code></td><td>each photo</td><td>as <code>GET /api/timelapse</code></td></tr>
+        <tr><td><code>motion</code></td><td>each checked frame while detection is on, and on a trigger</td><td><code>{"triggered": false, "score", "active"}</code>; on a trigger <code>{"triggered": true, "score", "action", "file", "seq", "events"}</code></td></tr>
+        <tr><td><code>storage</code></td><td>card mounted, removed or written</td><td>as <code>GET /api/storage</code></td></tr>
+        <tr><td><code>log</code></td><td>anything the camera logs</td><td><code>{"msg", "uptime_s"}</code></td></tr>
+      </tbody>
+    </table>
+    <pre>const es = new EventSource('http://pixelbrat.local/api/events');
+es.addEventListener('motion', e => { const m = JSON.parse(e.data); if (m.triggered) console.log('motion!', m.score); });</pre>
+  </div>
+</section>
+
+<section id="stream" class="ps_card" aria-labelledby="stream-h">
+  <div class="ps_card_head"><h2 id="stream-h">Stream</h2></div>
+  <div class="ps_card_body">
+    <p><code>http://&lt;camera&gt;:81/stream</code> is <code>multipart/x-mixed-replace</code> MJPEG, up to four viewers at once. Each part carries <code>X-Frame-Seq</code> and <code>X-Timestamp</code> (seconds, with microseconds). Add <code>?fps=5</code> to cap one viewer's rate. With a password set, use HTTP Basic, or the <code>?token=</code> that <code>GET /api/stream</code> returns (for an <code>&lt;img&gt;</code>, which cannot send a header).</p>
+    <p>For a page on another origin to read the pixels (canvas), turn on CORS in Settings; the camera's own page is always allowed.</p>
+  </div>
+</section>
+
+<!-- BEGIN GENERATED by tools/export_device_data.py: do not edit -->
+<section id="api" class="ps_card" aria-labelledby="api-h">
+  <div class="ps_card_head"><h2 id="api-h">HTTP API</h2><span class="ps_tag">32 routes</span></div>
+  <div class="ps_card_body">
+<p>JSON in and out. <code>GET /api</code> on a camera returns this list. Writes need <code>Content-Type: application/json</code>; with a password set, every request needs it (HTTP Basic, any user name).</p>
+<table>
+<thead><tr><th>Method</th><th>Path</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/</code></td><td>the web app (bitwrench), served from flash</td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api</code></td><td>API discovery: every endpoint, method and parameters</td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/info</code></td><td>device information: name, firmware, board, sensor, id</td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/capabilities</code></td><td>hardware and firmware capabilities, discovered at boot</td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/status</code></td><td>current operating state</td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/stats</code></td><td>runtime and performance statistics (measured)</td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/camera</code></td><td>camera settings and every supported control with range, default and value</td></tr>
+<tr><td><span class="ps_method ps_m_POST">POST</span></td><td><code>/api/camera</code></td><td>update camera settings<br><small class=ps_muted>JSON: {&quot;resolution&quot;: &quot;VGA&quot; | [640, 480], &quot;fps&quot;: 15, &quot;quality&quot;: 80, &quot;&lt;control&gt;&quot;: &lt;value&gt;, ...}</small></td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/resolutions</code></td><td>resolutions the sensor supports, and the current one</td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/framerates</code></td><td>frame rate: target, measured, limits</td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/stream</code></td><td>stream URL (carries an access token when a password is set)</td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/stream</code></td><td>live MJPEG stream (redirects to port 81)<br><small class=ps_muted>query: fps=&lt;max per second&gt;</small></td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/capture</code></td><td>the current JPEG frame (headers carry sequence number and timestamp)<br><small class=ps_muted>query: fresh=1 waits for a new frame; save=1 also stores it on the SD card</small></td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/storage</code></td><td>storage: present, mounted, capacity, used, free</td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/files</code></td><td>directory listing<br><small class=ps_muted>query: path=/videos (default /), offset=0, limit=500 (at most 1000)</small></td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/files/{path}</code></td><td>download a file<br><small class=ps_muted>query: download=1 adds Content-Disposition: attachment</small></td></tr>
+<tr><td><span class="ps_method ps_m_DELETE">DELETE</span></td><td><code>/files/{path}</code></td><td>delete a file or an empty directory</td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/record</code></td><td>recording status</td></tr>
+<tr><td><span class="ps_method ps_m_POST">POST</span></td><td><code>/api/record</code></td><td>start or stop recording to the SD card<br><small class=ps_muted>JSON: {&quot;action&quot;: &quot;start&quot; | &quot;stop&quot;, &quot;seconds&quot;: 0, &quot;fps&quot;: 0}</small></td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/timelapse</code></td><td>timelapse status</td></tr>
+<tr><td><span class="ps_method ps_m_POST">POST</span></td><td><code>/api/timelapse</code></td><td>configure, start or stop a timelapse<br><small class=ps_muted>JSON: {&quot;action&quot;: &quot;start&quot; | &quot;stop&quot;, &quot;interval_ms&quot;: 5000, &quot;count&quot;: 0, &quot;duration_s&quot;: 0}</small></td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/motion</code></td><td>motion detection settings and state</td></tr>
+<tr><td><span class="ps_method ps_m_POST">POST</span></td><td><code>/api/motion</code></td><td>configure motion detection<br><small class=ps_muted>JSON: {&quot;enabled&quot;: true, &quot;threshold&quot;: 25, &quot;area&quot;: 2.0, &quot;cooldown_s&quot;: 10, &quot;interval_ms&quot;: 250, &quot;action&quot;: &quot;event&quot; | &quot;photo&quot; | &quot;clip&quot;, &quot;clip_s&quot;: 10, &quot;roi&quot;: [x, y, w, h] | null}</small></td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/wifi</code></td><td>WiFi status and the last scan<br><small class=ps_muted>query: scan=1 starts a new scan</small></td></tr>
+<tr><td><span class="ps_method ps_m_POST">POST</span></td><td><code>/api/wifi</code></td><td>join a network or change the access point (needs trust)<br><small class=ps_muted>JSON: {&quot;ssid&quot;: &quot;...&quot;, &quot;password&quot;: &quot;...&quot;} | {&quot;ap&quot;: true | false} | {&quot;forget&quot;: true}</small></td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/config</code></td><td>device configuration (never secrets)</td></tr>
+<tr><td><span class="ps_method ps_m_POST">POST</span></td><td><code>/api/config</code></td><td>update configuration<br><small class=ps_muted>JSON: {&quot;name&quot;: &quot;...&quot;, &quot;ap_fallback&quot;: true, &quot;cors&quot;: false, &quot;ntp&quot;: false, &quot;save&quot;: true}</small></td></tr>
+<tr><td><span class="ps_method ps_m_POST">POST</span></td><td><code>/api/time</code></td><td>set the device clock<br><small class=ps_muted>JSON: {&quot;epoch_ms&quot;: 1765540800000}</small></td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/help</code></td><td>console command discovery (the same text as `help`)<br><small class=ps_muted>query: topic=cam resolution</small></td></tr>
+<tr><td><span class="ps_method ps_m_POST">POST</span></td><td><code>/api/cli</code></td><td>run one console command and return its output<br><small class=ps_muted>JSON: {&quot;cmd&quot;: &quot;cam status&quot;}</small></td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/events</code></td><td>Server-Sent Events: status, motion, record, timelapse, storage, log</td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/ws</code></td><td>WebSocket console: one xelp session per connection (text lines)</td></tr>
+</tbody>
+</table>
+  </div>
+</section>
+
+<section id="commands" class="ps_card" aria-labelledby="commands-h">
+  <div class="ps_card_head"><h2 id="commands-h">Console commands</h2><span class="ps_tag">33 topics</span></div>
+  <div class="ps_card_body">
+<p>The same commands on USB serial (115200 baud), Bluetooth (Nordic UART) and the web console. <code>help &lt;command&gt;</code> on the camera prints all of this.</p>
+<h3 id="cmd-help"><code>help</code>: list commands, or explain one: help cam resolution</h3>
+<pre>help
+help &lt;command&gt;
+help &lt;command&gt; &lt;subcommand&gt;</pre>
+<p>Every command explains itself: arguments, ranges, units, defaults and an example.</p>
+<p class="ps_small ps_muted">Example</p><pre>help cam
+help cam resolution</pre>
+<h3 id="cmd-info"><code>info</code>: device name, firmware, board, sensor and id</h3>
+<pre>info</pre>
+<h3 id="cmd-version"><code>version</code>: firmware and library versions</h3>
+<pre>version</pre>
+<h3 id="cmd-status"><code>status</code>: one-screen summary: camera, stream, storage, network</h3>
+<pre>status</pre>
+<h3 id="cmd-capabilities"><code>capabilities</code>: what this camera can do (as /api/capabilities)</h3>
+<pre>capabilities</pre>
+<p>Lists the sensor, resolutions, formats, controls, storage, transports and features found at boot.
+Anything that cannot be determined reliably is shown as unknown.</p>
+<h3 id="cmd-uptime"><code>uptime</code>: time since boot</h3>
+<pre>uptime</pre>
+<h3 id="cmd-stats"><code>stats</code>: frame rate, throughput, dropped frames, memory, network</h3>
+<pre>stats</pre>
+<p>Measured figures, not targets: actual FPS depends on resolution, quality, light, exposure,
+network throughput and recording.</p>
+<h3 id="cmd-reboot"><code>reboot</code>: restart the camera</h3>
+<pre>reboot</pre>
+<p>Over Bluetooth and the web console this needs trust (see help auth).</p>
+<h3 id="cmd-cam"><code>cam</code>: camera: info, resolution, fps, quality, controls, capture</h3>
+<pre>cam info | status | resolutions | formats | controls
+cam resolution [list | &lt;w&gt; &lt;h&gt; | &lt;name&gt;]
+cam fps [list | &lt;n&gt; | 0]
+cam quality [1-100]
+cam &lt;control&gt; [value]
+cam capture [save]
+cam reset</pre>
+<p>Changes apply at once and are saved (see config). Controls depend on the sensor: `cam controls`
+lists the ones this camera has, with ranges, defaults and current values.</p>
+<p class="ps_small ps_muted">Example</p><pre>cam resolution 640 480
+cam quality 80
+cam exposure_auto off
+cam exposure 300</pre>
+<ul><li><code>cam info</code>: sensor model, id, maximum resolution, formats</li><li><code>cam status</code>: current resolution, fps target and measured, quality, frame counters</li><li><code>cam resolution</code>: set or query the capture resolution</li><li><code>cam resolutions</code>: resolutions the installed sensor supports</li><li><code>cam formats</code>: pixel formats delivered (JPEG)</li><li><code>cam fps</code>: target frame rate (a cap; 0 = as fast as possible)</li><li><code>cam quality</code>: JPEG quality, 1-100 (higher is better and larger)</li><li><code>cam controls</code>: every control this sensor supports: range, default, current</li><li><code>cam capture</code>: take a photo: details, or save it to the SD card</li><li><code>cam reset</code>: restore the default camera settings</li></ul>
+<h3 id="cmd-stream"><code>stream</code>: the MJPEG stream on port 81: start, stop, status, stats</h3>
+<pre>stream start | stop | status | stats</pre>
+<p>`stream stop` disconnects viewers and refuses new ones until `stream start`. Open the stream at
+http://&lt;camera&gt;:81/stream (GET /stream on port 80 redirects there).</p>
+<ul><li><code>stream stats</code>: resolution, target and measured fps, frame size, throughput, drops, clients</li></ul>
+<h3 id="cmd-record"><code>record</code>: video to the SD card (MJPEG AVI): start, stop, status</h3>
+<pre>record start [seconds] [fps]
+record stop
+record status
+record formats</pre>
+<p>Records to /videos/&lt;time&gt;.avi while it runs, with or without a browser attached. Files roll over
+at 1 GB. Needs a mounted SD card; without one, record in the browser instead.</p>
+<p class="ps_small ps_muted">Example</p><pre>record start
+record start 60 10</pre>
+<h3 id="cmd-timelapse"><code>timelapse</code>: photos at an interval to the SD card</h3>
+<pre>timelapse start &lt;interval_ms&gt; [count] [duration_s]
+timelapse stop
+timelapse status</pre>
+<p>Saves /timelapse/&lt;time&gt;/frame_00001.jpg, ... Stops after count photos or duration seconds
+(0 = no limit). Runs without a browser. Needs a mounted SD card.</p>
+<p class="ps_small ps_muted">Example</p><pre>timelapse start 5000
+timelapse start 60000 0 86400</pre>
+<h3 id="cmd-motion"><code>motion</code>: motion-triggered capture: enable, threshold, area, action</h3>
+<pre>motion enable | disable | status
+motion threshold &lt;1-255&gt;
+motion area &lt;0.1-100 %&gt;
+motion cooldown &lt;seconds&gt;
+motion interval &lt;ms&gt;
+motion action event | photo | clip [seconds]
+motion roi &lt;x&gt; &lt;y&gt; &lt;w&gt; &lt;h&gt;   (fractions 0-1)
+motion roi off</pre>
+<p>Compares each checked frame (at reduced size) with a slowly adapting background. Threshold is the
+luminance change per cell; area is the share of cells that must change. Actions: event (notify only),
+photo (save a JPEG), clip (record a short video). Photo and clip need an SD card.</p>
+<p class="ps_small ps_muted">Example</p><pre>motion threshold 25
+motion area 2
+motion action photo
+motion enable</pre>
+<h3 id="cmd-fs"><code>fs</code>: files on the SD card: info, ls, stat, rm, mkdir</h3>
+<pre>fs info
+fs ls [dir]
+fs stat &lt;path&gt;
+fs rm &lt;path&gt;
+fs mkdir &lt;dir&gt;
+fs mount | unmount</pre>
+<p>Paths are absolute, like /videos/20261212-120000.avi. rm removes a file or an empty directory.</p>
+<p class="ps_small ps_muted">Example</p><pre>fs ls /timelapse</pre>
+<ul><li><code>fs info</code>: card present, mounted, type, capacity, used, free</li></ul>
+<h3 id="cmd-wifi"><code>wifi</code>: WiFi: status, scan, connect, access point</h3>
+<pre>wifi status
+wifi scan
+wifi connect &lt;ssid&gt; [password]
+wifi forget
+wifi ap [on | off]
+wifi ap password &lt;8-63 chars&gt;
+wifi fallback on | off</pre>
+<p>Quote names with spaces: wifi connect &quot;My Network&quot; &quot;my password&quot;. With fallback on (default) the
+camera starts its own access point when no network is saved or the saved one cannot be reached.
+Changing WiFi needs trust (see help auth).</p>
+<p class="ps_small ps_muted">Example</p><pre>wifi connect &quot;My Network&quot; &quot;secret&quot;
+wifi ap on</pre>
+<h3 id="cmd-ble"><code>ble</code>: Bluetooth: status and the WiFi setup window</h3>
+<pre>ble status
+ble open | close</pre>
+<p>The camera is discoverable for WiFi setup and its Bluetooth console, under the device name (see name).
+WiFi credentials are accepted
+over Bluetooth only while the setup window is open: no WiFi saved, WiFi down, 5 minutes after boot,
+or 5 minutes after `ble open` / a long press on BOOT.</p>
+<h3 id="cmd-name"><code>name</code>: device name: mDNS (&lt;name&gt;.local), Bluetooth and access point</h3>
+<pre>name
+name &lt;name&gt;</pre>
+<p>Letters, digits and &#x27;-&#x27;, up to 24 characters. Applies after a reboot.</p>
+<p class="ps_small ps_muted">Example</p><pre>name pixelbrat-garage</pre>
+<h3 id="cmd-config"><code>config</code>: settings: show, save, reset</h3>
+<pre>config show
+config save
+config reset
+config reset all</pre>
+<p>Settings are saved automatically a moment after they change; `config save` writes them now.
+`config reset` restores camera and feature defaults; `config reset all` also forgets WiFi and the password.</p>
+<h3 id="cmd-time"><code>time</code>: device clock: show, set, NTP</h3>
+<pre>time
+time set &lt;epoch seconds&gt;
+time ntp on | off</pre>
+<p>File names use the clock (UTC) when it is set. The web app sets it from your browser when it connects;
+NTP is off by default (no outside services unless you ask).</p>
+<h3 id="cmd-auth"><code>auth</code>: web password: status, set, off</h3>
+<pre>auth status
+auth set &lt;password&gt;
+auth off</pre>
+<p>With a password set, the web app, the API and the stream ask for it (HTTP Basic, user name ignored).
+Commands that change WiFi, the name, the password or the board, or reboot, need trust: the USB console,
+the Bluetooth console while the setup window is open, or the web console with a password set (or
+through the camera&#x27;s own access point).</p>
+<p class="ps_small ps_muted">Example</p><pre>auth set correct-horse</pre>
+<h3 id="cmd-board"><code>board</code>: board profile: pins, SD wiring, LED</h3>
+<pre>board
+board list
+board &lt;name&gt;</pre>
+<p>Every build knows every board; choosing another one saves it and reboots.</p>
+<p class="ps_small ps_muted">Example</p><pre>board list</pre>
+  </div>
+</section>
+
+<section id="controls" class="ps_card" aria-labelledby="controls-h">
+  <div class="ps_card_head"><h2 id="controls-h">Camera controls</h2></div>
+  <div class="ps_card_body">
+<p>Set with <code>POST /api/camera</code> (<code>{"brightness": 1}</code>) or <code>cam &lt;name&gt; &lt;value&gt;</code>. A sensor that lacks a control reports it under <code>unsupported</code>; ranges can differ by sensor, so read them from <code>GET /api/camera</code>.</p>
+<table>
+<thead><tr><th>Name</th><th>Label</th><th>Group</th><th>Range</th><th>Default</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>quality</code></td><td>JPEG quality</td><td>image</td><td>1 to 100%</td><td>80</td><td>higher is better and larger (driver scale 4-63, inverted)</td></tr>
+<tr><td><code>brightness</code></td><td>Brightness</td><td>image</td><td>-2 to 2</td><td>0</td><td></td></tr>
+<tr><td><code>contrast</code></td><td>Contrast</td><td>image</td><td>-2 to 2</td><td>0</td><td></td></tr>
+<tr><td><code>saturation</code></td><td>Saturation</td><td>image</td><td>-2 to 2</td><td>0</td><td></td></tr>
+<tr><td><code>sharpness</code></td><td>Sharpness</td><td>image</td><td>-2 to 2</td><td>0</td><td>not on every sensor</td></tr>
+<tr><td><code>exposure_auto</code></td><td>Auto exposure</td><td>exposure</td><td>on / off</td><td>1</td><td>auto exposure control (AEC)</td></tr>
+<tr><td><code>exposure</code></td><td>Exposure</td><td>exposure</td><td>0 to 1200</td><td>300</td><td>manual exposure; used when exposure_auto is off</td></tr>
+<tr><td><code>ae_level</code></td><td>Exposure bias</td><td>exposure</td><td>-2 to 2</td><td>0</td><td>auto exposure target</td></tr>
+<tr><td><code>aec_dsp</code></td><td>Night exposure (DSP)</td><td>exposure</td><td>on / off</td><td>0</td><td>DSP-assisted exposure, brighter in low light</td></tr>
+<tr><td><code>gain_auto</code></td><td>Auto gain</td><td>exposure</td><td>on / off</td><td>1</td><td>auto gain control (AGC)</td></tr>
+<tr><td><code>gain</code></td><td>Gain</td><td>exposure</td><td>0 to 30</td><td>0</td><td>manual gain; used when gain_auto is off</td></tr>
+<tr><td><code>gain_ceiling</code></td><td>Gain ceiling</td><td>exposure</td><td>2x · 4x · 8x · 16x · 32x · 64x · 128x</td><td>0</td><td>auto gain limit</td></tr>
+<tr><td><code>awb</code></td><td>Auto white balance</td><td>color</td><td>on / off</td><td>1</td><td></td></tr>
+<tr><td><code>awb_gain</code></td><td>White balance gain</td><td>color</td><td>on / off</td><td>1</td><td></td></tr>
+<tr><td><code>wb_mode</code></td><td>White balance mode</td><td>color</td><td>auto · sunny · cloudy · office · home</td><td>0</td><td>used with awb_gain on</td></tr>
+<tr><td><code>effect</code></td><td>Effect</td><td>color</td><td>none · negative · grayscale · red · green · blue · sepia</td><td>0</td><td>applied by the sensor</td></tr>
+<tr><td><code>hmirror</code></td><td>Mirror</td><td>image</td><td>on / off</td><td>0</td><td>flip left-right</td></tr>
+<tr><td><code>vflip</code></td><td>Flip</td><td>image</td><td>on / off</td><td>0</td><td>flip upside down</td></tr>
+<tr><td><code>lenc</code></td><td>Lens correction</td><td>advanced</td><td>on / off</td><td>1</td><td>brightens the corners</td></tr>
+<tr><td><code>bpc</code></td><td>Black pixel correction</td><td>advanced</td><td>on / off</td><td>0</td><td></td></tr>
+<tr><td><code>wpc</code></td><td>White pixel correction</td><td>advanced</td><td>on / off</td><td>1</td><td></td></tr>
+<tr><td><code>raw_gma</code></td><td>Gamma</td><td>advanced</td><td>on / off</td><td>1</td><td>sensor gamma curve</td></tr>
+<tr><td><code>dcw</code></td><td>Downsize (DCW)</td><td>advanced</td><td>on / off</td><td>1</td><td>sensor-side downscaling</td></tr>
+<tr><td><code>colorbar</code></td><td>Test pattern</td><td>advanced</td><td>on / off</td><td>0</td><td>colour bars instead of the image</td></tr>
+</tbody>
+</table>
+  </div>
+</section>
+
+<section id="resolutions" class="ps_card" aria-labelledby="resolutions-h">
+  <div class="ps_card_head"><h2 id="resolutions-h">Resolutions</h2></div>
+  <div class="ps_card_body">
+<p>The driver's frame sizes. A camera offers the ones its sensor can deliver: <code>GET /api/resolutions</code>. An OV2640 tops out at UXGA (1600 × 1200); an OV5640 goes further.</p>
+<table>
+<thead><tr><th>Name</th><th>Pixels</th></tr></thead>
+<tbody>
+<tr><td><code>96X96</code></td><td>96 × 96</td></tr>
+<tr><td><code>QQVGA</code></td><td>160 × 120</td></tr>
+<tr><td><code>QCIF</code></td><td>176 × 144</td></tr>
+<tr><td><code>HQVGA</code></td><td>240 × 176</td></tr>
+<tr><td><code>240X240</code></td><td>240 × 240</td></tr>
+<tr><td><code>QVGA</code></td><td>320 × 240</td></tr>
+<tr><td><code>CIF</code></td><td>400 × 296</td></tr>
+<tr><td><code>HVGA</code></td><td>480 × 320</td></tr>
+<tr><td><code>VGA</code></td><td>640 × 480</td></tr>
+<tr><td><code>SVGA</code></td><td>800 × 600</td></tr>
+<tr><td><code>XGA</code></td><td>1024 × 768</td></tr>
+<tr><td><code>HD</code></td><td>1280 × 720</td></tr>
+<tr><td><code>SXGA</code></td><td>1280 × 1024</td></tr>
+<tr><td><code>UXGA</code></td><td>1600 × 1200</td></tr>
+<tr><td><code>FHD</code></td><td>1920 × 1080</td></tr>
+<tr><td><code>P_HD</code></td><td>720 × 1280</td></tr>
+<tr><td><code>P_3MP</code></td><td>864 × 1536</td></tr>
+<tr><td><code>QXGA</code></td><td>2048 × 1536</td></tr>
+<tr><td><code>QHD</code></td><td>2560 × 1440</td></tr>
+<tr><td><code>WQXGA</code></td><td>2560 × 1600</td></tr>
+<tr><td><code>P_FHD</code></td><td>1080 × 1920</td></tr>
+<tr><td><code>QSXGA</code></td><td>2560 × 1920</td></tr>
+</tbody>
+</table>
+  </div>
+</section>
+
+<section id="boards" class="ps_card" aria-labelledby="boards-h">
+  <div class="ps_card_head"><h2 id="boards-h">Boards and pins</h2></div>
+  <div class="ps_card_body">
+<p>Pick one when building (<code>pio run -e &lt;name&gt;</code>), or switch at run time with <code>board &lt;name&gt;</code> over USB. Another ESP32-S3 camera board is one entry in <code>src/core/boards.cpp</code>.</p>
+<table>
+<thead><tr><th>Board</th><th>Camera</th><th>SD, LED, button</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>xiao-esp32s3-sense</code><br>Seeed Studio XIAO ESP32S3 Sense</td><td class="ps_small">xclk 10, sda 40, scl 39, vsync 38, href 47, pclk 13, pwdn –, reset –<br>d0-d7 15 17 18 16 14 12 11 48</td><td class="ps_small">SPI: cs 21, sck 7, miso 8, mosi 9<br>LED 21, button 0</td><td class="ps_small">The user LED (GPIO21) is the SD card&#x27;s chip select: it is left alone while a card is mounted.<br><span class="ps_muted">pins from camera_pins.h CAMERA_MODEL_XIAO_ESP32S3; Seeed wiki (SD on SPI, CS GPIO21)</span></td></tr>
+<tr><td><code>esp32s3-eye</code><br>Espressif ESP32-S3-EYE</td><td class="ps_small">xclk 15, sda 4, scl 5, vsync 6, href 7, pclk 13, pwdn –, reset –<br>d0-d7 11 9 8 10 12 18 17 16</td><td class="ps_small">SD_MMC 1-bit: clk 39, cmd 38, d0 40<br>LED –, button 0</td><td class="ps_small">The LCD and the ADC buttons are not used. The sensor is mounted upside down (vflip on by default).<br><span class="ps_muted">pins from camera_pins.h CAMERA_MODEL_ESP32S3_EYE; ESP32-S3-EYE schematic (SD on SDMMC: CMD 38, CLK 39, D0 40)</span></td></tr>
+<tr><td><code>freenove-esp32s3-cam</code><br>Freenove ESP32-S3 WROOM CAM (and pin-compatible clones)</td><td class="ps_small">xclk 15, sda 4, scl 5, vsync 6, href 7, pclk 13, pwdn –, reset –<br>d0-d7 11 9 8 10 12 18 17 16</td><td class="ps_small">SD_MMC 1-bit: clk 39, cmd 38, d0 40<br>LED 2, button 0</td><td class="ps_small">Many &quot;ESP32-S3 WROOM CAM&quot; boards (GOOUUU and others) copy this pinout. The RGB LED on GPIO48 is not used.<br><span class="ps_muted">pins from Freenove ESP32-S3 WROOM tutorial (camera as CAMERA_MODEL_ESP32S3_EYE; SD_MMC CMD 38, CLK 39, D0 40; LED GPIO2)</span></td></tr>
+</tbody>
+</table>
+  </div>
+</section>
+<!-- END GENERATED -->
+
+<section id="ble" class="ps_card" aria-labelledby="ble-h">
+  <div class="ps_card_head"><h2 id="ble-h">Bluetooth</h2></div>
+  <div class="ps_card_body">
+    <p>Two GATT services, advertised under the device name.</p>
+    <table>
+      <thead><tr><th>UUID</th><th>Characteristic</th><th>Use</th></tr></thead>
+      <tbody>
+        <tr><td><code>b7e10001-3c4d-4e8a-9f21-7069786c6272</code></td><td>service</td><td>WiFi provisioning</td></tr>
+        <tr><td><code>b7e10002-…</code></td><td>SSID</td><td>write</td></tr>
+        <tr><td><code>b7e10003-…</code></td><td>password</td><td>write only; never readable</td></tr>
+        <tr><td><code>b7e10004-…</code></td><td>command</td><td>write <code>connect</code>, <code>forget</code> or <code>scan</code></td></tr>
+        <tr><td><code>b7e10005-…</code></td><td>status</td><td>read and notify: <code>{"name","fw","state","ssid","ip","host","ap","setup"}</code>, plus <code>"scanning"</code> while scanning and <code>"refused"</code> after a write outside the setup window</td></tr>
+        <tr><td><code>b7e10006-…</code></td><td>networks</td><td>read: <code>[[ssid, rssi, secure], …]</code> after a scan</td></tr>
+        <tr><td><code>6e400001-b5a3-f393-e0a9-e50e24dcca9e</code></td><td>Nordic UART</td><td>the console: write lines to <code>6e400002-…</code>, output arrives on <code>6e400003-…</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+</main>
+
+<footer class="ps_footer">
+  <div class="ps_footer_in">
+    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.0 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
+    <nav class="ps_footer_links" aria-label="Footer">
+      <a href="./">Home</a><a href="demo.html">Demo</a><a href="setup.html">Setup</a><a href="reference.html">Reference</a><a href="docs.html">Docs</a><a href="https://github.com/deftio/pixelbrat">GitHub</a><a href="llms.txt">llms.txt</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

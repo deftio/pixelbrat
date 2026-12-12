@@ -1,0 +1,48 @@
+# Pixelbrat CI, kept minimal: host tests (`make test`) on pushes to main and on PRs,
+# and on main the dependency snapshot for GitHub's dependency graph.
+# Firmware builds are not run here; run `make build` locally before a release.
+# Actions are pinned to commit SHAs (the comment gives the release); Dependabot
+# proposes updates quarterly (.github/dependabot.yml).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Host tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: 22
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.platformio
+          key: pio-native-${{ hashFiles('platformio.ini') }}
+      - run: pip install platformio==6.1.19
+      - run: make test
+
+  deps:
+    # GitHub cannot read platformio.ini or vendored files; submit them to the dependency graph.
+    name: Dependency graph
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/deps_snapshot.py "$GITHUB_SHA" "$GITHUB_REF" > snapshot.json
+          gh api "repos/$GITHUB_REPOSITORY/dependency-graph/snapshots" --input snapshot.json

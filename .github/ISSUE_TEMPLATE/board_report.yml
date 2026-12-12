@@ -1,0 +1,52 @@
+name: Board report
+description: Tell us how Pixelbrat runs on your board, whether it works or not
+labels: ["board report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Board reports are how Pixelbrat learns which hardware really works. Thank you.
+        Paste the console output of `info`, `capabilities` and `board` if you can.
+  - type: input
+    id: board
+    attributes:
+      label: Board (maker, model, and where you bought it)
+      placeholder: e.g. Seeed Studio XIAO ESP32S3 Sense, from the Seeed store
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Build environment and board profile
+      placeholder: e.g. pio run -e freenove-esp32s3-cam, board freenove-esp32s3-cam
+    validations:
+      required: true
+  - type: input
+    id: sensor
+    attributes:
+      label: Camera sensor (from `info`)
+      placeholder: e.g. OV2640 0x0026
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What works?
+      options:
+        - label: Boots and the console answers
+        - label: Camera detected
+        - label: Live stream
+        - label: Photos
+        - label: SD card mounts
+        - label: Recording plays back
+        - label: Timelapse
+        - label: Motion trigger
+        - label: WiFi setup over Bluetooth
+        - label: LED and BOOT button
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything that did not work, frame rates you saw, pin changes you needed
+  - type: textarea
+    id: output
+    attributes:
+      label: Console output (`info`, `capabilities`, `board`)
+      render: text

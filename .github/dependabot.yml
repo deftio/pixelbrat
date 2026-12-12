@@ -1,0 +1,18 @@
+# Pixelbrat has no npm or pip dependencies to update: firmware libraries are
+# pinned in platformio.ini and the website's scripts are vendored in
+# docs/vendor/. Both are bumped deliberately, after checking the release.
+#
+# GitHub Actions run with repository credentials, so keeping them current is
+# real supply-chain hygiene: proposed quarterly, as one grouped PR.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "quarterly"
+    commit-message:
+      prefix: "ci"
+    open-pull-requests-limit: 1
+    groups:
+      all-ci-actions:
+        patterns: ["*"]

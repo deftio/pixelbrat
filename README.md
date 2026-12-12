@@ -1,0 +1,269 @@
+# <a href="https://deftio.github.io/pixelbrat/"><img src="docs/img/logo.svg" width="44" height="44" alt="Pixelbrat logo" align="absmiddle"></a> Pixelbrat
+
+**Open-source firmware for ESP32-S3 camera boards.**
+Flash it on a Seeed Studio XIAO ESP32S3 Sense, an ESP32-S3-EYE, a Freenove ESP32-S3 CAM or a similar board.
+Then watch, capture, record, timelapse and filter in any browser, or drive it from a script over HTTP, USB or Bluetooth.
+
+[![Version](https://img.shields.io/badge/version-0.1.0-0891b2.svg)](CHANGELOG.md)
+[![License](https://img.shields.io/badge/license-BSD--2--Clause-blue.svg)](LICENSE)
+[![CI](https://github.com/deftio/pixelbrat/actions/workflows/ci.yml/badge.svg)](https://github.com/deftio/pixelbrat/actions/workflows/ci.yml)
+[![Platform](https://img.shields.io/badge/ESP32--S3-PlatformIO-teal.svg)](platformio.ini)
+
+[Website](https://deftio.github.io/pixelbrat/) ·
+[Demo](https://deftio.github.io/pixelbrat/demo.html) ·
+[Setup](https://deftio.github.io/pixelbrat/setup.html) ·
+[Reference](https://deftio.github.io/pixelbrat/reference.html) ·
+[Quick start](#quick-start)
+
+![The Pixelbrat web app: a live picture with its resolution, frame rate and frame number overlaid, and the camera controls beside it](docs/img/screenshot.png)
+
+## What you get
+
+| | |
+|---|---|
+| **Live view** | An MJPEG stream on port 81 for up to four viewers at once, with a frame-rate cap, the measured rate, frame numbers and timestamps. The camera's own web page shows it; so do VLC, ffplay and a plain browser tab. |
+| **Photos** | A fresh full-resolution JPEG on request, downloaded or saved to the SD card. Burst mode in the app. |
+| **Recording** | MJPEG AVI straight to the SD card, with or without a browser attached; files roll over at 1 GB. Or record WebM in the browser, no card needed. |
+| **Timelapse** | Photos at an interval, for a count or a duration, as numbered JPEGs ready for ffmpeg. Or collect frames in the browser and make the video there. |
+| **Motion trigger** | On-camera detection with sensitivity, area, region and cooldown. Notify, save a photo, or record a clip. |
+| **Filters** | 34 filters in the browser that you can chain, tune and record: edges, blur, sharpen, emboss, a custom kernel editor, posterize, pixelate, threshold, false colour, rotate and crop, temporal average, frame difference, motion trails, histograms, an ASCII view. |
+| **Console** | One command set over USB serial, Bluetooth and the web, with help for every command: arguments, ranges, units, defaults and an example. |
+| **Setup** | WiFi from the website over Web Bluetooth, from the USB console, or through the camera's own access point. Found on the network as `pixelbrat.local`. |
+| **API** | Everything the web app does goes through a documented HTTP API with a live event stream, so a script can do it too. |
+
+No cloud, no accounts, no telemetry. The web app is built with [bitwrench.js](https://github.com/deftio/bitwrench) and served by the camera itself.
+Pixelbrat is a sibling of [Firebrat](https://github.com/deftio/firebrat), the thermal camera, and shares its approach.
+
+## Quick start
+
+1. **Get a board** from [the table below](#boards), and a microSD card (FAT32 or exFAT) if you want to record on the camera.
+2. **Flash** with [PlatformIO](https://platformio.org/):
+   ```sh
+   git clone https://github.com/deftio/pixelbrat
+   cd pixelbrat
+   pio run -e xiao-esp32s3-sense -t upload    # or esp32s3-eye, freenove-esp32s3-cam
+   ```
+3. **Put it on WiFi**, any one of:
+   - open the [setup page](https://deftio.github.io/pixelbrat/setup.html) in Chrome or Edge and connect over Bluetooth;
+   - at the USB console (`pio device monitor`): `wifi connect "MyNetwork" "my password"`;
+   - join its access point, `pixelbrat-xxxxxx` (the USB console's `wifi status` shows the password), and open `http://192.168.4.1/`.
+4. **Open** `http://pixelbrat.local/`, or the address `wifi status` shows, on any phone or computer on that network.
+
+No hardware yet? The [demo](https://deftio.github.io/pixelbrat/demo.html) runs the same web app on a simulated camera.
+
+## Boards
+
+Every ESP32-S3 camera board needs 8 MB of PSRAM for full-resolution frames.
+Each build carries every board profile; the build only sets the default, and `board <name>` at the USB console switches.
+
+| Board | Build | Camera | SD card | Notes |
+|-------|-------|--------|---------|-------|
+| [Seeed Studio XIAO ESP32S3 Sense](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) | `xiao-esp32s3-sense` | OV2640 or OV3660 | SPI, on the camera board | The SD card's chip select is also the user LED, so the LED is used only when no card is mounted |
+| [Espressif ESP32-S3-EYE](https://github.com/espressif/esp-who/blob/master/docs/en/get-started/ESP32-S3-EYE_Getting_Started_Guide.md) | `esp32s3-eye` | OV2640 | SD_MMC, 1-bit | The LCD and the microphone are not used |
+| [Freenove ESP32-S3 WROOM CAM](https://github.com/Freenove/Freenove_ESP32_S3_WROOM_Board) and the many "ESP32-S3 CAM" boards with its pinout | `freenove-esp32s3-cam` | OV2640 or OV3660 | SD_MMC, 1-bit | LED on GPIO 2 |
+
+The pin maps come from the vendors' published schematics and Espressif's `camera_pins.h`; the [reference](https://deftio.github.io/pixelbrat/reference.html#boards) lists them.
+**This first release builds for all three boards but has not yet been run on each.** If you try one, please [send a board report](https://github.com/deftio/pixelbrat/issues/new?template=board_report.yml), whether it works or not.
+Another board is one entry in [`src/core/boards.cpp`](src/core/boards.cpp) and a build environment in [`platformio.ini`](platformio.ini); the tests check that its pins do not clash.
+
+The camera reports what it actually has: the sensor it found, the resolutions and controls that sensor supports, whether a card is present. Nothing is assumed from the board name. See `GET /api/capabilities` or `capabilities` at the console.
+
+## The web app
+
+Open the camera's address in a browser. The views:
+
+| View | What it does |
+|------|--------------|
+| **Live** | The stream with resolution, frame rate and frame number on it; snapshot, save to SD, record, fullscreen; every camera control the sensor supports, grouped, with its range |
+| **Capture** | Fresh photos, single or burst, kept in the tab or saved to the card |
+| **Record** | Recording on the camera (time limit, frame-rate cap), recording in the browser, and the motion trigger |
+| **Timelapse** | On the camera, or in the browser with the video made there |
+| **Files** | The SD card: browse, preview photos, play AVI recordings in the page, download, delete |
+| **Filters** | The filter chain, presets, a kernel editor, side-by-side view, histogram, ASCII view; save a PNG or record the filtered video |
+| **Settings** | Name, WiFi, access point fallback, CORS, the clock, the stream |
+| **Terminal** | The console, over a WebSocket |
+| **Diagnostics** | Measured frame rate, throughput, dropped frames, memory, WiFi signal, capture latency, events, raw JSON |
+
+The frame rate depends on resolution, JPEG quality, light (dark scenes expose longer) and the WiFi, so Pixelbrat measures it and shows the real number instead of promising one.
+As a rough guide, an OV2640 manages around 20 fps or more at VGA and a few fps at UXGA.
+
+The camera runs only as fast as someone needs: full speed while anything watches, records or detects motion, and a couple of frames a second when idle.
+
+## WiFi and access
+
+- **Station and access point.** With a network saved, the camera joins it and retries every 30 seconds if it drops. With none saved, or when it cannot reach the saved one for 20 seconds, it starts its own access point (named after the camera; the password is generated on first boot, and the USB console's `wifi status` shows it). The access point closes again once the camera is back on WiFi with nobody connected to it. `wifi fallback off` turns this off.
+- **mDNS.** The camera answers as `<name>.local` (default `pixelbrat.local`) and advertises `_http._tcp` and `_pixelbrat._tcp`. Android often lacks mDNS: use the address.
+- **Bluetooth setup window.** WiFi changes over Bluetooth are accepted only when the camera has no WiFi or cannot reach it, for 5 minutes after it starts, and for 5 minutes after you hold BOOT for 3 seconds (or type `ble open` at the USB console).
+- **Password.** `auth set <password>` at the USB console protects the web app, the API and the stream (HTTP Basic; any user name). Without a password, anyone on your network can watch.
+- **Trust.** Changing WiFi, the name, the password or the board, or rebooting, needs a trusted console: USB, Bluetooth while the setup window is open, or the web with a password set (or through the camera's own access point).
+- **Other web sites** cannot change anything: writes must come from the camera's own page, unless you turn on CORS in Settings for your own web app.
+
+## Console
+
+Over USB (115200 baud: `pio device monitor`), Bluetooth (the setup page has a console, as does any Nordic UART app), or the web app's Terminal.
+`help` lists the commands, and `help <command>` explains one in full.
+
+| Command | What it does |
+|---------|--------------|
+| `help` | list commands, or explain one: `help cam resolution` |
+| `info` | device name, firmware, board, sensor and id |
+| `version` | firmware and library versions |
+| `status` | one-screen summary: camera, stream, storage, network |
+| `capabilities` | what this camera can do (as /api/capabilities) |
+| `uptime` | time since boot |
+| `stats` | frame rate, throughput, dropped frames, memory, network |
+| `reboot` | restart the camera |
+| `cam` | camera: info, resolution, fps, quality, controls, capture |
+| `stream` | the MJPEG stream on port 81: start, stop, status, stats |
+| `record` | video to the SD card (MJPEG AVI): start, stop, status |
+| `timelapse` | photos at an interval to the SD card |
+| `motion` | motion-triggered capture: enable, threshold, area, action |
+| `fs` | files on the SD card: info, ls, stat, rm, mkdir |
+| `wifi` | WiFi: status, scan, connect, access point |
+| `ble` | Bluetooth: status and the WiFi setup window |
+| `name` | device name: mDNS (`<name>.local`), Bluetooth and access point |
+| `config` | settings: show, save, reset |
+| `time` | device clock: show, set, NTP |
+| `auth` | web password: status, set, off |
+| `board` | board profile: pins, SD wiring, LED |
+
+```text
+pixelbrat> cam resolution SVGA
+pixelbrat> cam quality 85
+pixelbrat> record start 60
+pixelbrat> motion action photo
+pixelbrat> motion enable
+pixelbrat> timelapse start 10000 0 3600
+```
+
+Settings (camera controls, resolution, frame rate, motion, WiFi, name) are kept across reboots.
+A short press on BOOT saves a photo; holding it for 3 seconds opens the Bluetooth setup window.
+
+## HTTP API
+
+JSON in and out; `GET /api` on a camera lists every route. The full list, with parameters, is in the [reference](https://deftio.github.io/pixelbrat/reference.html#api).
+
+```sh
+curl http://pixelbrat.local/api/capabilities                     # what this camera can do
+curl -o shot.jpg "http://pixelbrat.local/capture?fresh=1"         # a fresh photo
+curl -X POST -H 'Content-Type: application/json' \
+     -d '{"resolution":"SVGA","quality":85}' http://pixelbrat.local/api/camera
+curl -X POST -H 'Content-Type: application/json' \
+     -d '{"action":"start","seconds":60}' http://pixelbrat.local/api/record
+curl -N http://pixelbrat.local/api/events                         # live events (SSE)
+ffplay http://pixelbrat.local:81/stream                           # the stream
+```
+
+| Route | |
+|-------|---|
+| `GET /api/info`, `/api/capabilities`, `/api/status`, `/api/stats` | who it is, what it can do, what it is doing, how well |
+| `GET`, `POST /api/camera` | resolution, frame rate and every control, with ranges and defaults |
+| `GET /capture` | a JPEG; `?fresh=1` waits for a new frame, `?save=1` also saves it; headers carry the frame number and timestamp |
+| `GET /api/stream` | the stream's URL (port 81), with a token when a password is set |
+| `GET`, `POST /api/record`, `/api/timelapse`, `/api/motion` | start, stop, configure, status |
+| `GET /api/files?path=/videos`, `GET`, `DELETE /files/<path>` | the SD card |
+| `GET /api/events` | Server-Sent Events: status, record, timelapse, motion, storage, log |
+| `POST /api/cli` | any console command: `{"cmd": "help cam"}` |
+| `/ws` | the console over a WebSocket |
+
+A small client with no dependencies, [`tools/pixelbrat.py`](tools/pixelbrat.py), wraps the common ones:
+
+```sh
+python3 tools/pixelbrat.py pixelbrat.local info
+python3 tools/pixelbrat.py pixelbrat.local snap shot.jpg
+python3 tools/pixelbrat.py pixelbrat.local stream clip.mjpeg --seconds 10
+python3 tools/pixelbrat.py pixelbrat.local cli "cam controls"
+```
+
+## Files on the SD card
+
+| Folder | What goes there |
+|--------|-----------------|
+| `/photos` | photos saved from the app, the API or the BOOT button: `20261212-143005.jpg` |
+| `/videos` | recordings: `20261212-143005.avi` (MJPEG in AVI; plays in VLC, ffplay and the app's Files view) |
+| `/timelapse/<time>/` | `frame_00001.jpg`, `frame_00002.jpg`, … |
+| `/motion` | photos and clips saved by the motion trigger |
+
+Names use the camera's clock (UTC). The web app sets the clock from your browser when it connects; `time ntp on` uses pool.ntp.org instead.
+To make a video from a timelapse: `ffmpeg -framerate 24 -i frame_%05d.jpg -pix_fmt yuv420p timelapse.mp4`.
+
+## How it works
+
+One task owns the camera. It copies each frame into a small pool of shared, reference-counted slots in PSRAM, stamped with a sequence number and a timestamp.
+The stream (one task per viewer), `/capture`, the recorder, the timelapse and the motion detector all read the newest slot without copying it again, so a recording, two viewers and motion detection share one capture.
+The recorder writes AVI chunks as frames arrive and fixes up the header and index when it stops; motion detection decodes each checked frame at a reduced size and compares it with a slowly adapting background.
+
+The web page is static, gzipped into flash at build time, and talks to the camera only through the public API, the event stream and the console.
+The filters run in the browser on the JPEG frames, so the camera stays fast and simple.
+The tables that describe the camera (console help, API routes, camera controls, resolutions, board pins) live once in `src/core/` and are exported to the website and the demo by `tools/export_device_data.py`, so the docs cannot drift from the firmware.
+
+## Project layout
+
+| Path | What is there |
+|------|---------------|
+| `src/` | The firmware: `camera` (acquisition, frame slots, controls), `stream` (port 81), `net` (WiFi, mDNS, HTTP API, events, access control), `jobs` (recording, timelapse, motion), `storage` (SD), `ble` (setup and console), `cli` (xelp console), `settings` (NVS), `device` (state, LED, button, JSON) |
+| `src/core/` | Hardware-free code with host tests: JSON, AVI writer, motion detector, timelapse clock, rate meters, paths, and the tables (help, routes, controls, resolutions, boards) |
+| `web/index.html` | The page the camera serves; the app itself is `docs/js/app.js` |
+| `docs/` | The website (GitHub Pages): pages, the app, the filters, the simulated camera, vendored bitwrench and quikdown |
+| `tools/` | Version stamping, web asset embedding, data export, a mock camera, a Python client |
+| `test/test_core/` | C++ unit tests (Unity, `pio test -e native`) |
+| `tests/` | JavaScript, Python and hardware tests |
+
+## Tests
+
+```sh
+make test        # host tests, no hardware: C++ (native), JavaScript, Python, consistency
+make build       # all three firmware targets
+make test-hw     # a real camera: make test-hw HOST=pixelbrat.local
+```
+
+| Suite | What it checks |
+|-------|----------------|
+| C++, `pio test -e native` (Unity) | JSON writing and reading, resolutions and quality mapping, safe paths, rate meters, the AVI layout (parsed back) and rollover, motion detection (trigger, cooldown, noise, region), timelapse timing, help, controls, routes, board pins |
+| JavaScript, `node --test` (no npm packages) | Every filter on real pixels; the mock camera answers in the firmware's shapes; every website page (tags, links, assets, sitemap); consistency across C++, JS, Python and docs (routes, commands, Bluetooth UUIDs, version, generated data) |
+| Python, `unittest` | `tools/pixelbrat.py` against the mock camera |
+| Hardware, `make test-hw` | A real camera on the network: info, capabilities, capture, the stream, camera settings, the console, and (with a card) a short recording |
+
+CI runs `make test` on pushes to `main` and on pull requests.
+
+## Development
+
+| Task | Command |
+|------|---------|
+| Work on the web app without hardware | `node tools/mock_device.js`, then open http://127.0.0.1:8080/ (or `make serve` for the demo) |
+| Work on the website | Edit `docs/*.html` (no build step); `make serve`, then open http://127.0.0.1:8000/ |
+| After changing a table in `src/core/` | `make data` (rewrites `docs/js/device-data.js` and the reference page) |
+| Bump the version | Edit `VERSION`, then `make version` |
+| Flash and watch | `make flash ENV=esp32s3-eye`, `make monitor` |
+
+To publish the website: *Settings → Pages → Deploy from a branch → `main` / `/docs`*.
+The site's Docs page renders this README with [quikdown.js](https://github.com/deftio/quikdown), so keep its headings stable (they are anchor links).
+
+Working with an AI coding agent? See [AGENTS.md](AGENTS.md). For a one-page summary for LLMs, see [llms.txt](llms.txt).
+
+## Troubleshooting
+
+| Problem | Fix |
+|---------|-----|
+| `camera: not detected` | Reseat the camera ribbon (contacts the right way round), check the board choice with `board`, and power-cycle. |
+| `pixelbrat.local` does not open | Use the address from `wifi status` on the USB console; Android often lacks mDNS. Stay on the same WiFi. |
+| The setup page cannot change WiFi | The setup window has closed: hold BOOT for 3 seconds, or type `ble open` at the USB console. |
+| Low frame rate | Lower the resolution or the JPEG quality, add light, move closer to the router; Diagnostics shows the measured rate and the WiFi signal. |
+| No SD card | Use FAT32 or exFAT, insert it, run `fs mount`. On the XIAO the card sits on the camera board. |
+| The picture is upside down or mirrored | Flip and Mirror in the Live view, or `cam vflip 1` / `cam hmirror 1`. |
+| Recording stops by itself | The card is full or too slow; Record shows the reason. Try a lower resolution or frame rate, or a faster card. |
+| The web console says it uses HTTP | Three web consoles are already open, or the network blocks WebSockets; commands still work one at a time. |
+
+## Contributing
+
+Bug reports, board reports and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
+Security issues go through [SECURITY.md](SECURITY.md), not public issues.
+What the camera and the website do with your data: [PRIVACY.md](PRIVACY.md) (in short, nothing leaves your network).
+
+## Version and licence
+
+**Version 0.1.0**. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+Pixelbrat is © 2026 M. A. Chatterjee ([deftio](https://github.com/deftio)), released under the [BSD-2-Clause licence](LICENSE).
+It is built with other people's code, which keeps its own licence: bitwrench, quikdown and xelp (BSD-2-Clause), esp32-camera and the Arduino-ESP32 core (Apache-2.0 and LGPL), and ESPAsyncWebServer and AsyncTCP (LGPL).
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists each one.

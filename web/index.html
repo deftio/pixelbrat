@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; media-src 'self' blob:; connect-src 'self' ws: wss: http: https:; base-uri 'self'; form-action 'self'">
+<title>Pixelbrat</title>
+<link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+<style>html,body{margin:0;background:#0b1020;color:#e6edf7;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}#boot{padding:2.5rem;opacity:.7}</style>
+</head>
+<body>
+<!-- The camera's web app. Everything below talks to the camera only through its public
+     HTTP API (GET /api for the list), so it doubles as an example client. -->
+<div id="app"><p id="boot">Loading Pixelbrat&hellip;</p></div>
+<noscript><p style="padding:2rem">Pixelbrat's web app needs JavaScript. The API works without it: <a href="/api" style="color:#22d3ee">/api</a>.</p></noscript>
+<script src="/bitwrench.js"></script>
+<script src="/js/filters.js"></script>
+<script src="/js/app.js" data-mount="#app"></script>
+</body>
+</html>

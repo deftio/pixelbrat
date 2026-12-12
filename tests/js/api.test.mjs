@@ -1,0 +1,143 @@
+// The HTTP API as the firmware defines it, checked against the mock camera
+// (tools/mock_device.js), which the web app and the Python tests run against.
+// Every key the firmware writes in a JSON document must be in the mock's answer,
+// so the app is tested against the real shapes.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { createMock } = require('../../tools/mock_device.js');
+const D = require('../../docs/js/device-data.js');
+const src = f => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
+
+let mock, base, sport;
+before(async () => { mock = createMock({ port: 0, streamPort: 0 }); const a = await mock.listen(); base = `http://127.0.0.1:${a.port}`; sport = a.streamPort; });
+after(() => mock.close());
+
+const get = p => fetch(base + p).then(r => r.json());
+const post = (p, b, h) => fetch(base + p, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h || {}), body: JSON.stringify(b) });
+
+// Keys written by one C++ function: .kv("k" / .kvReal("k" / .key("k").
+function body(file, signature) {
+  const s = src(file), i = s.indexOf(signature);
+  assert.ok(i >= 0, signature + ' in ' + file);
+  let depth = 0, j = s.indexOf('{', i);
+  for (let k = j; k < s.length; k++) { if (s[k] === '{') depth++; else if (s[k] === '}' && --depth === 0) return s.slice(j, k); }
+}
+const keysOf = code => new Set([...code.matchAll(/\.(?:kv|kvReal|key)\("([a-z_0-9]+)"/g)].map(m => m[1]));
+function allKeys(obj, out = new Set()) {
+  if (Array.isArray(obj)) obj.forEach(v => allKeys(v, out));
+  else if (obj && typeof obj === 'object') for (const [k, v] of Object.entries(obj)) { out.add(k); allKeys(v, out); }
+  return out;
+}
+
+const DOCS = [
+  ['/api/info', 'src/device.cpp', 'std::string deviceInfoJson'],
+  ['/api/capabilities', 'src/device.cpp', 'std::string deviceCapabilitiesJson'],
+  ['/api/status', 'src/device.cpp', 'std::string deviceStatusJson'],
+  ['/api/stats', 'src/device.cpp', 'std::string deviceStatsJson'],
+  ['/api/stats', 'src/stream.cpp', 'void streamJson'],
+  ['/api/camera', 'src/device.cpp', 'std::string deviceCameraJson'],
+  ['/api/resolutions', 'src/device.cpp', 'std::string deviceResolutionsJson'],
+  ['/api/framerates', 'src/device.cpp', 'std::string deviceFrameratesJson'],
+  ['/api/config', 'src/device.cpp', 'std::string deviceConfigJson'],
+  ['/api/wifi', 'src/net.cpp', 'void netWifiJson'],
+  ['/api/storage', 'src/storage.cpp', 'void storageJson'],
+  ['/api/record', 'src/jobs.cpp', 'void recordJson'],
+  ['/api/timelapse', 'src/jobs.cpp', 'void timelapseJson'],
+  ['/api/motion', 'src/jobs.cpp', 'void motionJson'],
+];
+
+for (const [path, file, sig] of DOCS) {
+  test(`${path} has every key ${sig.split(' ').pop()} writes`, async () => {
+    let want = keysOf(body(file, sig));
+    if (sig.endsWith('deviceCameraJson') || sig.endsWith('deviceResolutionsJson') || sig.endsWith('deviceInfoJson')) want = new Set([...want, 'name', 'width', 'height', 'index']);
+    if (sig.endsWith('deviceCapabilitiesJson')) want.delete('error');   // only when no camera
+    if (sig.endsWith('deviceCameraJson')) { want.delete('error'); }
+    ['error'].forEach(k => { if (/recordJson|timelapseJson/.test(sig)) want.delete(k); });
+    const have = allKeys(await get(path));
+    const missing = [...want].filter(k => !have.has(k));
+    assert.deepEqual(missing, [], `the mock's ${path} lacks ${missing.join(', ')}`);
+  });
+}
+
+test('every GET route in the table answers on the mock', async () => {
+  for (const r of D.routes.filter(r => r.method === 'GET')) {
+    if (r.path === '/api/events' || r.path === '/ws' || r.path === '/stream') continue;
+    const p = r.path.replace('{path}', 'nope.jpg');
+    const res = await fetch(base + p, { redirect: 'manual' });
+    const text = await res.text();
+    assert.ok(!/not found: /.test(text) || p.startsWith('/files/'), `${r.method} ${p} -> ${res.status}`);
+  }
+});
+
+test('the route table matches the firmware handlers in src/net.cpp', () => {
+  const net = src('src/net.cpp');
+  const handled = new Set();
+  for (const m of net.matchAll(/server\.on\("([^"]+)", HTTP_(GET|POST|DELETE)/g)) handled.add(m[2] + ' ' + m[1].replace('/files/*', '/files/{path}'));
+  for (const m of net.matchAll(/onJson\("([^"]+)", HTTP_POST/g)) handled.add('POST ' + m[1]);
+  handled.add('GET /api/events'); handled.add('GET /ws'); handled.add('GET /');   // AsyncEventSource, AsyncWebSocket, index alias
+  assert.ok(/AsyncEventSource events\("\/api\/events"\)/.test(net));
+  assert.ok(/AsyncWebSocket ws\("\/ws"\)/.test(net));
+  const table = new Set(D.routes.map(r => r.method + ' ' + r.path));
+  const undocumented = [...handled].filter(h => !table.has(h) && h !== 'GET /bitwrench.js');
+  const unhandled = [...table].filter(t => !handled.has(t));
+  assert.deepEqual(undocumented, [], 'handlers missing from src/core/routes.cpp');
+  assert.deepEqual(unhandled, [], 'routes with no handler');
+});
+
+test('the simulator implements every route', () => {
+  const sim = src('docs/js/sim.js');
+  for (const r of D.routes) {
+    if (r.path === '/' || r.path === '/ws' || r.path === '/api/events' || r.path === '/stream') continue;
+    const p = r.path.replace('/{path}', '/');
+    assert.ok(sim.includes(`'${p}`), `sim.js handles ${r.method} ${r.path}`);
+  }
+});
+
+test('writes: JSON only, same origin only, and errors are JSON', async () => {
+  let r = await fetch(base + '/api/record', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '{"action":"start"}' });
+  assert.equal(r.status, 415);
+  r = await post('/api/camera', { quality: 50 }, { Origin: 'http://evil.example' });
+  assert.equal(r.status, 403);
+  r = await post('/api/camera', { quality: 500 });
+  assert.equal(r.status, 400);
+  const j = await r.json();
+  assert.equal(j.ok, false); assert.ok(j.errors.quality);
+});
+
+test('WiFi and the name need trust; secrets never appear', async () => {
+  assert.equal((await post('/api/wifi', { ssid: 'x', password: 'yyyyyyyy' })).status, 403);
+  assert.equal((await post('/api/config', { name: 'x' })).status, 403);
+  const all = JSON.stringify([await get('/api/config'), await get('/api/wifi'), await get('/api/status')]);
+  assert.ok(!/pass(word)?"\s*:/.test(all), 'no password field in any document');
+});
+
+test('capture returns a JPEG with its frame headers', async () => {
+  const r = await fetch(base + '/capture?fresh=1');
+  assert.equal(r.headers.get('content-type'), 'image/jpeg');
+  assert.ok(+r.headers.get('x-frame-seq') > 0);
+  const b = new Uint8Array(await r.arrayBuffer());
+  assert.equal(b[0], 0xff); assert.equal(b[1], 0xd8);
+});
+
+test('the stream is multipart MJPEG on its own port, and echoes a same-host Origin', async () => {
+  const ctl = new AbortController();
+  const r = await fetch(`http://127.0.0.1:${sport}/stream`, { signal: ctl.signal, headers: { Origin: `http://127.0.0.1:1234` } });
+  assert.match(r.headers.get('content-type'), /multipart\/x-mixed-replace; boundary=pixelbratframe/);
+  assert.equal(r.headers.get('access-control-allow-origin'), 'http://127.0.0.1:1234');
+  const reader = r.body.getReader();
+  const { value } = await reader.read();
+  assert.match(Buffer.from(value).toString('latin1'), /--pixelbratframe/);
+  ctl.abort();
+});
+
+test('a recording made on the mock is a playable AVI layout', async () => {
+  await post('/api/record', { action: 'start' });
+  await new Promise(r => setTimeout(r, 400));
+  const stop = await (await post('/api/record', { action: 'stop' })).json();
+  const avi = new Uint8Array(await (await fetch(base + '/files' + stop.record.path)).arrayBuffer());
+  const fcc = o => String.fromCharCode(...avi.slice(o, o + 4));
+  assert.equal(fcc(0), 'RIFF'); assert.equal(fcc(8), 'AVI '); assert.equal(fcc(220), 'movi'); assert.equal(fcc(224), '00dc');
+});

@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://deftio.github.io/pixelbrat/sitemap.xml

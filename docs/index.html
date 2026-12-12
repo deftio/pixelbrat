@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en" class="bw_theme_alt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pixelbrat: open-source firmware for ESP32-S3 camera boards</title>
+<meta name="description" content="Open-source firmware for ESP32-S3 camera boards (XIAO ESP32S3 Sense, ESP32-S3-EYE, Freenove): live MJPEG stream, capture, SD recording, timelapse, motion trigger and browser filters, with WiFi setup over Bluetooth.">
+<link rel="canonical" href="https://deftio.github.io/pixelbrat/">
+<meta name="robots" content="index,follow">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0a0e1a">
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Pixelbrat">
+<meta property="og:title" content="Pixelbrat: open-source ESP32-S3 camera firmware">
+<meta property="og:description" content="Open-source firmware for ESP32-S3 camera boards (XIAO ESP32S3 Sense, ESP32-S3-EYE, Freenove): live MJPEG stream, capture, SD recording, timelapse, motion trigger and browser filters, with WiFi setup over Bluetooth.">
+<meta property="og:url" content="https://deftio.github.io/pixelbrat/">
+<meta property="og:image" content="https://deftio.github.io/pixelbrat/img/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Pixelbrat logo next to its web app showing a live camera picture">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Pixelbrat: open-source ESP32-S3 camera firmware">
+<meta name="twitter:description" content="Open-source firmware for ESP32-S3 camera boards (XIAO ESP32S3 Sense, ESP32-S3-EYE, Freenove): live MJPEG stream, capture, SD recording, timelapse, motion trigger and browser filters, with WiFi setup over Bluetooth.">
+<meta name="twitter:image" content="https://deftio.github.io/pixelbrat/img/og.png">
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@type": "SoftwareSourceCode", "name": "Pixelbrat", "version": "0.1.0",
+ "description": "Open-source firmware that turns an ESP32-S3 camera board into a headless network camera with a web app, an HTTP API and a console over USB, Bluetooth and WiFi.",
+ "codeRepository": "https://github.com/deftio/pixelbrat", "programmingLanguage": ["C++", "JavaScript"],
+ "license": "https://opensource.org/licenses/BSD-2-Clause", "runtimePlatform": "ESP32-S3 (Arduino)",
+ "image": "https://deftio.github.io/pixelbrat/img/og.png",
+ "keywords": "ESP32-S3 camera, XIAO ESP32S3 Sense, ESP32-S3-EYE, OV2640, MJPEG stream, timelapse, motion detection, Web Bluetooth, bitwrench",
+ "author": {"@type": "Organization", "name": "deftio", "url": "https://github.com/deftio"}}
+</script>
+<script src="vendor/bitwrench.umd.min.js"></script>
+<script src="site.js"></script>
+</head>
+<body>
+
+<header class="ps_topnav">
+  <nav class="ps_topnav_in" aria-label="Main">
+    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.0</span></a>
+    <div class="ps_tabs">
+      <a href="./" class="ps_tab ps_active" aria-current="page">Home</a>
+      <a href="demo.html" class="ps_tab">Demo</a>
+      <a href="setup.html" class="ps_tab">Setup</a>
+      <a href="reference.html" class="ps_tab">Reference</a>
+      <a href="docs.html" class="ps_tab">Docs</a>
+    </div>
+    <div class="ps_topnav_right">
+      <a href="https://github.com/deftio/pixelbrat" class="ps_icon_btn" title="Source on GitHub" aria-label="Source on GitHub"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></svg></a>
+      <button type="button" class="ps_icon_btn ps_theme" title="Light or dark" aria-label="Switch light or dark theme"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+    </div>
+  </nav>
+</header>
+
+<section class="ps_hero" aria-labelledby="hero-h">
+  <div class="ps_hero_in">
+    <div>
+      <div class="ps_hero_brand"><img src="img/logo.svg" width="56" height="56" alt=""><b>Pixelbrat</b><span class="pb_ver">v0.1.0</span></div>
+      <h1 id="hero-h">Open-source firmware for ESP32-S3 camera boards</h1>
+      <p>Flash it on a Seeed Studio XIAO ESP32S3 Sense, an ESP32-S3-EYE, a Freenove ESP32-S3 CAM or a similar board. Then watch, capture, record, timelapse and filter in any browser, or drive it from a script over HTTP, USB or Bluetooth. No cloud and no app to install.</p>
+      <ul class="ps_pills" aria-label="At a glance">
+        <li>MJPEG stream</li><li>SD recording (AVI)</li><li>Timelapse</li><li>Motion trigger</li><li>Browser filters</li><li>BLE WiFi setup</li><li>BSD-2</li>
+      </ul>
+      <div class="ps_actions">
+        <a href="demo.html" class="ps_btn ps_btn_light">Try the demo</a>
+        <a href="#build" class="ps_btn ps_btn_ghost">Build one</a>
+        <a href="https://github.com/deftio/pixelbrat" class="ps_btn ps_btn_ghost">GitHub</a>
+      </div>
+    </div>
+    <figure class="ps_shot">
+      <a href="demo.html"><img src="img/screenshot.png" width="1280" height="800" alt="The Pixelbrat web app: live picture with resolution, frame rate and frame number overlaid, and the camera controls beside it"></a>
+      <figcaption>The camera's own web app. The demo runs it on a simulated camera.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<div class="ps_strip">
+  <div class="ps_strip_in">
+    <span class="ps_strip_label">Flash</span>
+    <code>pio run -e xiao-esp32s3-sense -t upload</code>
+    <div class="ps_strip_right">
+      <a href="llms.txt" class="ps_btn ps_btn_dark">llms.txt</a>
+      <a href="docs.html" class="ps_btn ps_btn_dark">Docs →</a>
+    </div>
+  </div>
+</div>
+
+<main class="ps_main">
+
+  <section id="features" class="ps_card" aria-labelledby="features-h">
+    <div class="ps_card_head"><h2 id="features-h">A headless camera with a good web page</h2></div>
+    <div class="ps_card_body">
+      <div class="ps_grid3">
+        <div class="ps_feature"><h3><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5zM1 5h15v14H1z"/></svg>Live stream</h3>
+          <p>MJPEG on port 81 for up to four viewers, with frame rate caps, measured fps, frame numbers and timestamps. Opens in VLC, ffplay or a browser tab.</p></div>
+        <div class="ps_feature"><h3><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>Capture</h3>
+          <p>A fresh full-resolution JPEG on request, to the browser or the SD card. Burst mode in the app.</p></div>
+        <div class="ps_feature"><h3><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>Record</h3>
+          <p>MJPEG AVI straight to the SD card, with or without a browser attached; rolls over at 1 GB. Or record WebM in the browser with no card at all.</p></div>
+        <div class="ps_feature"><h3><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>Timelapse</h3>
+          <p>Photos at any interval, for a count or a duration, into numbered files ready for ffmpeg. Or collect frames in the browser and make the video there.</p></div>
+        <div class="ps_feature"><h3><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l3-8 6 16 3-8h4"/></svg>Motion trigger</h3>
+          <p>On-device detection with threshold, area, region and cooldown. Notify, save a photo or record a clip.</p></div>
+        <div class="ps_feature"><h3><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="13.5" r="2.5"/><circle cx="6.5" cy="12.5" r="2.5"/><path d="M12 22a10 10 0 1 1 10-10c0 2.5-2 3-4 3h-2a2 2 0 0 0-1 3.7A2 2 0 0 1 12 22z"/></svg>Filters, in the browser</h3>
+          <p>34 filters you can chain and record: edges, emboss, your own kernel, posterize, false colour, motion trails and more, plus an ASCII view. The camera only sends JPEG.</p></div>
+        <div class="ps_feature"><h3><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6-6-6M12 19h8"/></svg>A console everywhere</h3>
+          <p>One command set on USB serial, Bluetooth and the web, with help for every command, its arguments, ranges and an example.</p></div>
+        <div class="ps_feature"><h3><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg>Easy WiFi setup</h3>
+          <p>From this site over Web Bluetooth, from the USB console, or through the camera's own access point. Found as <code>pixelbrat.local</code>.</p></div>
+        <div class="ps_feature"><h3><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/></svg>Yours, on your network</h3>
+          <p>No cloud, no accounts, no telemetry. Optional password for the page, the API and the stream; cross-site writes refused by default.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="boards" class="ps_card" aria-labelledby="boards-h">
+    <div class="ps_card_head"><h2 id="boards-h">Boards</h2><span class="ps_tag">ESP32-S3 + 8 MB PSRAM</span></div>
+    <div class="ps_card_body">
+      <table>
+        <thead><tr><th>Board</th><th>Build</th><th>Camera</th><th>SD card</th></tr></thead>
+        <tbody>
+          <tr><td>Seeed Studio XIAO ESP32S3 Sense</td><td><code>xiao-esp32s3-sense</code></td><td>OV2640 or OV3660 (detected at boot)</td><td>SPI, on the expansion board</td></tr>
+          <tr><td>Espressif ESP32-S3-EYE</td><td><code>esp32s3-eye</code></td><td>OV2640</td><td>SD_MMC 1-bit</td></tr>
+          <tr><td>Freenove ESP32-S3 WROOM CAM (and the common "ESP32-S3 CAM" clones with that pinout)</td><td><code>freenove-esp32s3-cam</code></td><td>OV2640 or OV3660</td><td>SD_MMC 1-bit</td></tr>
+        </tbody>
+      </table>
+      <p class="ps_small ps_muted">The pin maps come from the vendors' published schematics and Espressif's examples, and are in <a href="reference.html#boards">the reference</a>. This first release has been built for all three but not yet run on each: please <a href="https://github.com/deftio/pixelbrat/issues/new?template=board_report.yml">report how it goes</a> on yours. Another board is one entry in <code>src/core/boards.cpp</code>.</p>
+    </div>
+  </section>
+
+  <section id="build" class="ps_card" aria-labelledby="build-h">
+    <div class="ps_card_head"><h2 id="build-h">Build one</h2></div>
+    <div class="ps_card_body">
+      <ol class="ps_steps">
+        <li><b>Get a board</b> from the table, and a microSD card (FAT32 or exFAT) if you want to record on the camera.</li>
+        <li><b>Install <a href="https://platformio.org/install/cli">PlatformIO</a></b>, then flash:
+          <pre>git clone https://github.com/deftio/pixelbrat
+cd pixelbrat
+pio run -e xiao-esp32s3-sense -t upload    # or esp32s3-eye, freenove-esp32s3-cam</pre></li>
+        <li><b>Put it on WiFi</b>: open <a href="setup.html">Setup</a> in Chrome or Edge and connect over Bluetooth, or type <code>wifi connect "MyNetwork" "password"</code> at the USB console (<code>pio device monitor</code>), or join its access point (<code>pixelbrat-xxxxxx</code>; <code>wifi status</code> on USB shows the password).</li>
+        <li><b>Open <code>http://pixelbrat.local/</code></b> (or its address) in any browser on the same network.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="how" class="ps_card" aria-labelledby="how-h">
+    <div class="ps_card_head"><h2 id="how-h">How it works</h2></div>
+    <div class="ps_card_body">
+      <svg class="ps_diagram" viewBox="0 0 920 270" role="img" aria-labelledby="how-svg-t">
+        <title id="how-svg-t">The camera task fills shared frame slots; the stream, capture, recording, timelapse and motion tasks read them. Browsers get JPEG and run the filters themselves.</title>
+        <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#22d3ee"/></marker></defs>
+        <g font-family="system-ui, sans-serif" font-size="13" fill="currentColor">
+          <rect x="10" y="100" width="130" height="64" rx="10" fill="none" stroke="#818cf8" stroke-width="2"/>
+          <text x="75" y="128" text-anchor="middle" font-weight="700">Sensor</text><text x="75" y="147" text-anchor="middle" opacity=".7">OV2640, OV3660</text>
+          <rect x="190" y="100" width="150" height="64" rx="10" fill="none" stroke="#22d3ee" stroke-width="2"/>
+          <text x="265" y="128" text-anchor="middle" font-weight="700">Camera task</text><text x="265" y="147" text-anchor="middle" opacity=".7">JPEG, seq, timestamp</text>
+          <rect x="390" y="92" width="150" height="80" rx="10" fill="none" stroke="#22d3ee" stroke-width="2" stroke-dasharray="5 4"/>
+          <text x="465" y="124" text-anchor="middle" font-weight="700">Frame slots</text><text x="465" y="143" text-anchor="middle" opacity=".7">in PSRAM, shared,</text><text x="465" y="159" text-anchor="middle" opacity=".7">reference-counted</text>
+          <g>
+            <rect x="600" y="8" width="150" height="40" rx="8" fill="none" stroke="#e879f9" stroke-width="2"/><text x="675" y="33" text-anchor="middle">Stream :81</text>
+            <rect x="600" y="58" width="150" height="40" rx="8" fill="none" stroke="#e879f9" stroke-width="2"/><text x="675" y="83" text-anchor="middle">/capture</text>
+            <rect x="600" y="108" width="150" height="40" rx="8" fill="none" stroke="#e879f9" stroke-width="2"/><text x="675" y="133" text-anchor="middle">Recorder (AVI)</text>
+            <rect x="600" y="158" width="150" height="40" rx="8" fill="none" stroke="#e879f9" stroke-width="2"/><text x="675" y="183" text-anchor="middle">Timelapse</text>
+            <rect x="600" y="208" width="150" height="40" rx="8" fill="none" stroke="#e879f9" stroke-width="2"/><text x="675" y="233" text-anchor="middle">Motion detector</text>
+          </g>
+          <rect x="800" y="20" width="110" height="80" rx="10" fill="none" stroke="#818cf8" stroke-width="2"/><text x="855" y="52" text-anchor="middle" font-weight="700">Browser</text><text x="855" y="72" text-anchor="middle" opacity=".7">app + filters</text>
+          <rect x="800" y="140" width="110" height="80" rx="10" fill="none" stroke="#818cf8" stroke-width="2"/><text x="855" y="172" text-anchor="middle" font-weight="700">SD card</text><text x="855" y="192" text-anchor="middle" opacity=".7">/videos /photos</text>
+        </g>
+        <g stroke="#22d3ee" stroke-width="2" fill="none" marker-end="url(#ah)">
+          <path d="M140 132H186"/><path d="M340 132H386"/>
+          <path d="M540 120L596 28"/><path d="M540 126L596 78"/><path d="M540 132H596"/><path d="M540 138L596 178"/><path d="M540 144L596 228"/>
+          <path d="M750 28L796 48"/><path d="M750 78L796 70"/><path d="M750 128L796 170"/><path d="M750 178L796 182"/>
+        </g>
+      </svg>
+      <p>One task owns the camera and copies each frame into a small pool of shared slots, stamped with a sequence number and a time. Every consumer reads the newest slot without copying it again, so a recording, two viewers and motion detection share one capture. The camera runs only as fast as someone needs: full speed while anything watches, a trickle when idle.</p>
+      <p>The web app is a static page served from flash. It talks to the camera only through the public HTTP API, its event stream (<code>/api/events</code>) and its console, so everything it does, a script can do too. Filters run in the browser on the JPEG frames: the camera stays fast and simple.</p>
+    </div>
+  </section>
+
+  <section id="api" class="ps_card" aria-labelledby="api-h">
+    <div class="ps_card_head"><h2 id="api-h">Use it from code</h2></div>
+    <div class="ps_card_body">
+      <div class="ps_grid2">
+        <div>
+          <pre># what is this camera, and what can it do?
+curl http://pixelbrat.local/api/capabilities
+
+# a fresh photo, and one saved to the SD card
+curl -o shot.jpg "http://pixelbrat.local/capture?fresh=1"
+curl -o shot.jpg "http://pixelbrat.local/capture?save=1"
+
+# change settings
+curl -X POST -H 'Content-Type: application/json' \
+  -d '{"resolution":"SVGA","quality":85,"fps":10}' \
+  http://pixelbrat.local/api/camera</pre>
+        </div>
+        <div>
+          <pre># record 60 s on the camera
+curl -X POST -H 'Content-Type: application/json' \
+  -d '{"action":"start","seconds":60}' \
+  http://pixelbrat.local/api/record
+
+# watch the stream
+ffplay http://pixelbrat.local:81/stream
+
+# any console command, over HTTP
+curl -X POST -H 'Content-Type: application/json' \
+  -d '{"cmd":"help cam resolution"}' http://pixelbrat.local/api/cli
+
+# or from Python, no dependencies
+python3 tools/pixelbrat.py pixelbrat.local snap shot.jpg</pre>
+        </div>
+      </div>
+      <p>Every route, command, control and pin is in the <a href="reference.html">reference</a>.</p>
+    </div>
+  </section>
+
+  <section id="faq" class="ps_card" aria-labelledby="faq-h">
+    <div class="ps_card_head"><h2 id="faq-h">Questions</h2></div>
+    <div class="ps_card_body">
+      <details class="ps_faq"><summary>How fast is it?</summary><p>It depends on the resolution, the JPEG quality, the light (dark scenes need longer exposures) and the WiFi. As a rough guide, an OV2640 manages around 20 fps or more at VGA and a few fps at UXGA. Pixelbrat measures and shows the real rate rather than promising one: see Diagnostics in the app.</p></details>
+      <details class="ps_faq"><summary>Do I need an SD card?</summary><p>No. Live view, photos, the filters and browser recording and timelapse work without one. Recording, timelapse and motion photos on the camera itself need a card.</p></details>
+      <details class="ps_faq"><summary>Which browsers work?</summary><p>The camera's page works in any current browser. Bluetooth setup needs Web Bluetooth: Chrome or Edge on desktop and Android (Bluefy on iOS). Otherwise use the USB console or the camera's access point.</p></details>
+      <details class="ps_faq"><summary>Is it secure?</summary><p>It is a device for your own network. Set a password (<code>auth set</code> on the USB console) and the page, API and stream ask for it; requests from other web sites cannot change anything; WiFi changes need the USB console, the Bluetooth setup window, a password, or the camera's own access point. It speaks plain HTTP, so do not expose it to the internet. See <a href="https://github.com/deftio/pixelbrat/blob/main/SECURITY.md">SECURITY.md</a>.</p></details>
+      <details class="ps_faq"><summary>Can I add my board?</summary><p>Most ESP32-S3 camera boards differ only in pins. Add an entry to <code>src/core/boards.cpp</code> and a build environment to <code>platformio.ini</code>; the tests check the pins do not clash. Pull requests welcome.</p></details>
+      <details class="ps_faq"><summary>How does it relate to Firebrat?</summary><p><a href="https://deftio.github.io/firebrat/">Firebrat</a> is its sibling, a thermal camera built the same way: ESP32-S3 firmware, a xelp console on every transport, and a bitwrench web app the device serves itself.</p></details>
+    </div>
+  </section>
+
+</main>
+
+<footer class="ps_footer">
+  <div class="ps_footer_in">
+    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.0 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
+    <nav class="ps_footer_links" aria-label="Footer">
+      <a href="./">Home</a><a href="demo.html">Demo</a><a href="setup.html">Setup</a><a href="reference.html">Reference</a><a href="docs.html">Docs</a><a href="https://github.com/deftio/pixelbrat">GitHub</a><a href="llms.txt">llms.txt</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

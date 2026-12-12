@@ -1,0 +1,57 @@
+name: Bug report
+description: Something on the camera, the web app or the website does not work as documented
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for filing. The `info` and `status` output from the console answers most first questions,
+        so please paste it below. Security problems go to
+        [SECURITY.md](https://github.com/deftio/pixelbrat/blob/main/SECURITY.md), not here.
+  - type: input
+    id: version
+    attributes:
+      label: Pixelbrat version
+      description: First line of `version` at the console, e.g. "Pixelbrat 0.1.0 (built ...)"
+    validations:
+      required: true
+  - type: dropdown
+    id: board
+    attributes:
+      label: Board
+      options:
+        - Seeed Studio XIAO ESP32S3 Sense (xiao-esp32s3-sense)
+        - Espressif ESP32-S3-EYE (esp32s3-eye)
+        - Freenove ESP32-S3 WROOM CAM or compatible (freenove-esp32s3-cam)
+        - Another board (say which below)
+    validations:
+      required: true
+  - type: checkboxes
+    id: where
+    attributes:
+      label: Where do you see the problem?
+      options:
+        - label: Live view or stream
+        - label: Photos, recording or timelapse
+        - label: Motion trigger
+        - label: SD card or files
+        - label: Filters
+        - label: WiFi, access point or Bluetooth setup
+        - label: Console (USB, Bluetooth or web)
+        - label: HTTP API or tools/pixelbrat.py
+        - label: The website or the demo
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did, what you expected, what happened
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: Output of `info` and `status`
+      render: text
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and OS (for web app or setup problems)

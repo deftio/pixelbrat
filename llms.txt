@@ -1,0 +1,27 @@
+# Pixelbrat
+
+> Pixelbrat is open-source firmware for ESP32-S3 camera boards (Seeed Studio XIAO ESP32S3 Sense, Espressif ESP32-S3-EYE, Freenove ESP32-S3 WROOM CAM and compatible boards). It makes a headless network camera with a live MJPEG stream, photos, SD card recording, timelapse and a motion trigger, a web app the camera serves itself (bitwrench.js), an HTTP API, and a console over USB, Bluetooth and WiFi. No cloud. Licence: BSD-2-Clause.
+
+Key facts:
+- Hardware: ESP32-S3 with 8 MB PSRAM and a DVP camera (OV2640, OV3660, OV5640 class; detected at boot). Builds (PlatformIO): `xiao-esp32s3-sense`, `esp32s3-eye`, `freenove-esp32s3-cam`; every build carries every board profile (`board <name>` switches). Pin maps are in `src/core/boards.cpp`.
+- Stream: `http://<camera>:81/stream`, multipart MJPEG, up to 4 viewers, `?fps=` cap per viewer, `X-Frame-Seq` and `X-Timestamp` per part.
+- Photos: `GET /capture?fresh=1` (and `&save=1` to the SD card); headers `X-Frame-Seq`, `X-Timestamp`, `X-Frame-Size`, `X-Saved-Path`.
+- API: JSON; `GET /api` lists every route. `GET /api/capabilities` reports the detected sensor, its resolutions and controls, storage and features ("unknown" when not knowable). `GET`/`POST /api/camera` for resolution, fps target and controls; `/api/record`, `/api/timelapse`, `/api/motion` (`{"action": "start"|"stop"}` and settings); `/api/files?path=`, `GET`/`DELETE /files/<path>`; `GET /api/events` (Server-Sent Events: status, record, timelapse, motion, storage, log); `POST /api/cli` (`{"cmd": "..."}`); WebSocket console at `/ws`. Writes need `Content-Type: application/json` and a same-origin `Origin` unless CORS is turned on.
+- Recording: MJPEG AVI to `/videos` on the SD card, with index, rolling over at 1 GB. Timelapse: `/timelapse/<time>/frame_00001.jpg`. Motion: background subtraction on reduced frames; actions event, photo, clip (to `/motion`).
+- Console (xelp): `help`, `help <command>`; commands info, version, status, capabilities, uptime, stats, reboot, cam, stream, record, timelapse, motion, fs, wifi, ble, name, config, time, auth, board.
+- WiFi: station with retry; access point fallback (`pixelbrat-xxxxxx`, random password shown by `wifi status` on USB); mDNS `pixelbrat.local`, `_pixelbrat._tcp`. Setup: Web Bluetooth page (time-limited setup window), USB console `wifi connect "SSID" "password"`, or the access point.
+- Security: optional password (`auth set`, HTTP Basic, stream token); WiFi/name/password/board changes need USB, the Bluetooth setup window, the password, or the camera's own access point; plain HTTP, local network only; no telemetry.
+- Web app (`docs/js/app.js`): Live, Capture, Record, Timelapse, Files (AVI player), Filters (34 browser-side filters, presets, kernel editor, histogram, ASCII), Settings, Terminal, Diagnostics. The website demo runs it on a simulated camera (`docs/js/sim.js`).
+- Tools: `tools/pixelbrat.py` (Python client, stdlib), `tools/mock_device.js` (pretend camera). Tests: `make test` (native C++ Unity, node:test, unittest); `make test-hw HOST=<camera>`.
+- Version 0.1.0, BSD-2-Clause. First release: built for all three boards, not yet run on each.
+
+## Docs
+
+- [README](https://github.com/deftio/pixelbrat/blob/main/README.md): boards, quick start, web app, WiFi and access, console, API, files, how it works, tests, troubleshooting
+- [Website](https://deftio.github.io/pixelbrat/): overview, boards, build steps, FAQ
+- [Demo](https://deftio.github.io/pixelbrat/demo.html): the web app on a simulated camera
+- [Setup](https://deftio.github.io/pixelbrat/setup.html): WiFi over Web Bluetooth, and the Bluetooth console
+- [Reference](https://deftio.github.io/pixelbrat/reference.html): every route, command, control, resolution, board pin map and Bluetooth UUID, generated from the firmware
+- [AGENTS.md](https://github.com/deftio/pixelbrat/blob/main/AGENTS.md): how the code is organised and how to change it
+- [CONTRIBUTING.md](https://github.com/deftio/pixelbrat/blob/main/CONTRIBUTING.md), [SECURITY.md](https://github.com/deftio/pixelbrat/blob/main/SECURITY.md), [PRIVACY.md](https://github.com/deftio/pixelbrat/blob/main/PRIVACY.md)
+- [CHANGELOG.md](https://github.com/deftio/pixelbrat/blob/main/CHANGELOG.md): changes per version; [releases](https://github.com/deftio/pixelbrat/releases)

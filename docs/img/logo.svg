@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Pixelbrat">
+  <title>Pixelbrat</title>
+  <defs>
+    <linearGradient id="pb-ring" x1="8" y1="10" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#22d3ee"/>
+      <stop offset=".55" stop-color="#818cf8"/>
+      <stop offset="1" stop-color="#e879f9"/>
+    </linearGradient>
+    <radialGradient id="pb-glass" cx="27" cy="31" r="20" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1e3a5f"/>
+      <stop offset=".7" stop-color="#0b1020"/>
+      <stop offset="1" stop-color="#05070d"/>
+    </radialGradient>
+  </defs>
+  <!-- antennae, tipped with pixels -->
+  <path d="M24 15 L18 5 M40 15 L46 5" stroke="url(#pb-ring)" stroke-width="3" stroke-linecap="round" fill="none"/>
+  <rect x="14" y="1" width="7" height="7" rx="1.5" fill="#22d3ee"/>
+  <rect x="43" y="1" width="7" height="7" rx="1.5" fill="#e879f9"/>
+  <!-- legs -->
+  <path d="M9 40 L3 45 M10 48 L5 55 M55 40 L61 45 M54 48 L59 55" stroke="#818cf8" stroke-width="3" stroke-linecap="round"/>
+  <!-- the body is a lens -->
+  <circle cx="32" cy="36" r="24" fill="url(#pb-ring)"/>
+  <circle cx="32" cy="36" r="18.5" fill="url(#pb-glass)"/>
+  <!-- aperture blades -->
+  <g fill="none" stroke="#22d3ee" stroke-opacity=".55" stroke-width="1.6">
+    <path d="M32 24 L41 31 M43 37 L36 46 M27 47 L21 39 M21 31 L29 24"/>
+  </g>
+  <circle cx="32" cy="36" r="7" fill="#05070d" stroke="#67e8f9" stroke-width="1.6"/>
+  <!-- glint: a little square, it is a pixel bug -->
+  <rect x="22" y="25" width="6" height="6" rx="1" fill="#ffffff" fill-opacity=".9"/>
+  <rect x="29.5" y="28" width="3" height="3" rx=".6" fill="#ffffff" fill-opacity=".55"/>
+</svg>

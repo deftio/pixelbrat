@@ -1,0 +1,26 @@
+# Build output
+.pio/
+dist/
+build/
+.vscode/
+
+# Generated at build time (tools/version.py, tools/embed_web.py)
+include/version.h
+include/web_assets.h
+
+# Personal Claude Code settings: never committed
+.claude/
+
+# Private working notes
+notes/
+
+# OS and editor cruft
+.DS_Store
+*.swp
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Local captures from tools/pixelbrat.py
+captures/

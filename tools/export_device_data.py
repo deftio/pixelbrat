@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""Export the firmware's tables to docs/js/device-data.js.
+
+The console help, the HTTP routes, the camera controls, the resolutions and the
+board profiles are defined once, in src/core/*.cpp. The website (reference page,
+the in-browser demo camera) reads them from docs/js/device-data.js, which this
+script writes from those C++ sources, so the two cannot drift:
+
+    python3 tools/export_device_data.py           # rewrite docs/js/device-data.js
+    python3 tools/export_device_data.py --check   # exit 1 if it is out of date (make test)
+
+It understands only the plain aggregate initializers those files use: braces,
+string literals (adjacent ones concatenated), numbers and identifiers.
+"""
+import html
+import json
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, "docs", "js", "device-data.js")
+
+TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|[{},]|-?\d+(?:\.\d+)?|[A-Za-z_][A-Za-z0-9_]*|\S')
+
+
+def strip_comments(src):
+    out, i, n = [], 0, len(src)
+    while i < n:
+        if src.startswith("//", i):
+            i = src.find("\n", i)
+            i = n if i < 0 else i
+        elif src.startswith("/*", i):
+            i = src.find("*/", i) + 2
+        elif src[i] == '"':
+            j = i + 1
+            while src[j] != '"':
+                j += 2 if src[j] == "\\" else 1
+            out.append(src[i:j + 1])
+            i = j + 1
+        else:
+            out.append(src[i])
+            i += 1
+    return "".join(out)
+
+
+def unescape(lit):
+    body = lit[1:-1]
+    return bytes(body, "utf-8").decode("unicode_escape").encode("latin-1").decode("utf-8")
+
+
+def parse_initializer(src, name):
+    """The brace initializer of `name[...] = { ... };` as nested Python lists."""
+    m = re.search(r"\b" + re.escape(name) + r"\s*\[[^\]]*\]\s*=\s*\{", src)
+    if not m:
+        raise SystemExit("export_device_data: %s not found" % name)
+    toks = TOKEN.findall(src[m.end() - 1:])
+    pos = 0
+
+    def value():
+        nonlocal pos
+        t = toks[pos]
+        if t == "{":
+            pos += 1
+            items = []
+            while toks[pos] != "}":
+                items.append(value())
+                if toks[pos] == ",":
+                    pos += 1
+            pos += 1
+            return items
+        if t.startswith('"'):
+            s = ""
+            while pos < len(toks) and toks[pos].startswith('"'):
+                s += unescape(toks[pos])
+                pos += 1
+            return s
+        pos += 1
+        if re.fullmatch(r"-?\d+", t):
+            return int(t)
+        if re.fullmatch(r"-?\d+\.\d+", t):
+            return float(t)
+        return {"ident": t}
+
+    return value()
+
+
+def read(rel):
+    with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+        return strip_comments(f.read())
+
+
+def build():
+    help_src = read("src/core/help.cpp")
+    help_rows = parse_initializer(help_src, "HELP")
+    help_ = [dict(zip(["topic", "summary", "usage", "details", "example"], r)) for r in help_rows]
+
+    routes = [dict(zip(["method", "path", "summary", "params"], r)) for r in parse_initializer(read("src/core/routes.cpp"), "ROUTES")]
+
+    csrc = read("src/core/controls.cpp")
+    controls = []
+    for r in parse_initializer(csrc, "CONTROLS"):
+        c = dict(zip(["id", "name", "label", "group", "kind", "min", "max", "def", "unit", "help", "options", "optionCount"], r))
+        c["kind"] = {"CK_RANGE": "range", "CK_BOOL": "bool", "CK_ENUM": "enum"}[c["kind"]["ident"]]
+        opts = c.pop("options")
+        c.pop("optionCount")
+        c.pop("id")
+        c["options"] = parse_initializer(csrc, opts["ident"]) if isinstance(opts, dict) and opts["ident"] != "nullptr" else None
+        controls.append(c)
+
+    res = [dict(zip(["index", "w", "h", "name"], r)) for r in parse_initializer(read("src/core/resolutions.cpp"), "RESOLUTIONS")]
+
+    keys = ["name", "label", "source", "pwdn", "reset", "xclk", "siod", "sioc", "d0", "d1", "d2", "d3", "d4", "d5", "d6",
+            "d7", "vsync", "href", "pclk", "xclkHz", "sd", "sdClk", "sdCmd", "sdD0", "sdCs", "sdSck", "sdMiso", "sdMosi",
+            "led", "ledActiveLow", "ledSharedWithSd", "button", "vflip", "hmirror", "notes"]
+    boards = []
+    for r in parse_initializer(read("src/core/boards.cpp"), "BOARDS"):
+        b = dict(zip(keys, r))
+        for k, v in list(b.items()):
+            if isinstance(v, dict):
+                b[k] = {"true": True, "false": False, "SD_NONE": "none", "SD_MMC_1BIT": "sdmmc-1bit", "SD_SPI": "spi"}[v["ident"]]
+        boards.append(b)
+
+    with open(os.path.join(ROOT, "VERSION"), encoding="utf-8") as f:
+        version = f.read().strip()
+    data = {"version": version, "help": help_, "routes": routes, "controls": controls, "resolutions": res, "boards": boards}
+    body = json.dumps(data, indent=1, ensure_ascii=False)
+    return data, ("/* GENERATED by tools/export_device_data.py from src/core/*.cpp. Do not edit:\n"
+            " * change the C++ tables and run `make data` (make test checks this file is current). */\n"
+            "(function (root) {\n  var data = " + body.replace("\n", "\n  ") + ";\n"
+            "  if (typeof module === 'object' && module.exports) module.exports = data;\n"
+            "  else root.PixelbratData = data;\n"
+            "})(typeof self !== 'undefined' ? self : this);\n")
+
+
+# ---- docs/reference.html: the same tables as static HTML, for readers and crawlers ----
+
+REF = os.path.join(ROOT, "docs", "reference.html")
+BEGIN, END = "<!-- BEGIN GENERATED by tools/export_device_data.py: do not edit -->", "<!-- END GENERATED -->"
+
+
+def esc(s):
+    return html.escape(str(s), quote=True)
+
+
+def card(id_, title, inner, aside=""):
+    return (f'<section id="{id_}" class="ps_card" aria-labelledby="{id_}-h">\n'
+            f'  <div class="ps_card_head"><h2 id="{id_}-h">{title}</h2>{aside}</div>\n'
+            f'  <div class="ps_card_body">\n{inner}\n  </div>\n</section>\n')
+
+
+def render_reference(d):
+    out = []
+    rows = "\n".join(
+        f'<tr><td><span class="ps_method ps_m_{esc(r["method"])}">{esc(r["method"])}</span></td><td><code>{esc(r["path"])}</code></td>'
+        f'<td>{esc(r["summary"])}{"<br><small class=ps_muted>" + esc(r["params"]) + "</small>" if r["params"] else ""}</td></tr>'
+        for r in d["routes"])
+    out.append(card("api", "HTTP API", '<p>JSON in and out. <code>GET /api</code> on a camera returns this list. '
+                    'Writes need <code>Content-Type: application/json</code>; with a password set, every request needs it '
+                    '(HTTP Basic, any user name).</p>\n<table>\n<thead><tr><th>Method</th><th>Path</th><th>What it does</th></tr></thead>\n'
+                    f'<tbody>\n{rows}\n</tbody>\n</table>', f'<span class="ps_tag">{len(d["routes"])} routes</span>'))
+
+    top = [h for h in d["help"] if " " not in h["topic"]]
+    parts = ['<p>The same commands on USB serial (115200 baud), Bluetooth (Nordic UART) and the web console. '
+             '<code>help &lt;command&gt;</code> on the camera prints all of this.</p>']
+    for h in top:
+        subs = [x for x in d["help"] if x["topic"].startswith(h["topic"] + " ")]
+        parts.append(f'<h3 id="cmd-{esc(h["topic"])}"><code>{esc(h["topic"])}</code>: {esc(h["summary"])}</h3>')
+        parts.append(f'<pre>{esc(h["usage"])}</pre>')
+        if h["details"]:
+            parts.append(f'<p>{esc(h["details"])}</p>')
+        if h["example"]:
+            parts.append(f'<p class="ps_small ps_muted">Example</p><pre>{esc(h["example"])}</pre>')
+        if subs:
+            parts.append("<ul>" + "".join(f'<li><code>{esc(x["topic"])}</code>: {esc(x["summary"])}</li>' for x in subs) + "</ul>")
+    out.append(card("commands", "Console commands", "\n".join(parts), f'<span class="ps_tag">{len(d["help"])} topics</span>'))
+
+    def rng(c):
+        if c["kind"] == "bool":
+            return "on / off"
+        if c["kind"] == "enum":
+            return " · ".join(esc(o) for o in c["options"])
+        return f'{c["min"]} to {c["max"]}{esc(c["unit"])}'
+    rows = "\n".join(f'<tr><td><code>{esc(c["name"])}</code></td><td>{esc(c["label"])}</td><td>{esc(c["group"])}</td><td>{rng(c)}</td>'
+                     f'<td>{esc(c["def"])}</td><td>{esc(c["help"])}</td></tr>' for c in d["controls"])
+    out.append(card("controls", "Camera controls", '<p>Set with <code>POST /api/camera</code> (<code>{"brightness": 1}</code>) or '
+                    '<code>cam &lt;name&gt; &lt;value&gt;</code>. A sensor that lacks a control reports it under '
+                    '<code>unsupported</code>; ranges can differ by sensor, so read them from <code>GET /api/camera</code>.</p>\n'
+                    '<table>\n<thead><tr><th>Name</th><th>Label</th><th>Group</th><th>Range</th><th>Default</th><th>Notes</th></tr></thead>\n'
+                    f'<tbody>\n{rows}\n</tbody>\n</table>'))
+
+    rows = "\n".join(f'<tr><td><code>{esc(r["name"])}</code></td><td>{r["w"]} × {r["h"]}</td></tr>' for r in d["resolutions"])
+    out.append(card("resolutions", "Resolutions", '<p>The driver\'s frame sizes. A camera offers the ones its sensor can deliver: '
+                    '<code>GET /api/resolutions</code>. An OV2640 tops out at UXGA (1600 × 1200); an OV5640 goes further.</p>\n'
+                    f'<table>\n<thead><tr><th>Name</th><th>Pixels</th></tr></thead>\n<tbody>\n{rows}\n</tbody>\n</table>'))
+
+    def pin(v):
+        return "–" if v == -1 else str(v)
+    rows = []
+    for b in d["boards"]:
+        data = " ".join(pin(b[k]) for k in ["d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7"])
+        sd = {"none": "none", "sdmmc-1bit": f'SD_MMC 1-bit: clk {pin(b["sdClk"])}, cmd {pin(b["sdCmd"])}, d0 {pin(b["sdD0"])}',
+              "spi": f'SPI: cs {pin(b["sdCs"])}, sck {pin(b["sdSck"])}, miso {pin(b["sdMiso"])}, mosi {pin(b["sdMosi"])}'}[b["sd"]]
+        rows.append(f'<tr><td><code>{esc(b["name"])}</code><br>{esc(b["label"])}</td>'
+                    f'<td class="ps_small">xclk {pin(b["xclk"])}, sda {pin(b["siod"])}, scl {pin(b["sioc"])}, vsync {pin(b["vsync"])}, '
+                    f'href {pin(b["href"])}, pclk {pin(b["pclk"])}, pwdn {pin(b["pwdn"])}, reset {pin(b["reset"])}<br>d0-d7 {data}</td>'
+                    f'<td class="ps_small">{esc(sd)}<br>LED {pin(b["led"])}, button {pin(b["button"])}</td>'
+                    f'<td class="ps_small">{esc(b["notes"])}<br><span class="ps_muted">pins from {esc(b["source"])}</span></td></tr>')
+    out.append(card("boards", "Boards and pins", '<p>Pick one when building (<code>pio run -e &lt;name&gt;</code>), or switch at run time '
+                    'with <code>board &lt;name&gt;</code> over USB. Another ESP32-S3 camera board is one entry in '
+                    '<code>src/core/boards.cpp</code>.</p>\n'
+                    '<table>\n<thead><tr><th>Board</th><th>Camera</th><th>SD, LED, button</th><th>Notes</th></tr></thead>\n'
+                    f'<tbody>\n' + "\n".join(rows) + '\n</tbody>\n</table>'))
+    return "\n".join(out)
+
+
+def splice(page, generated):
+    a, b = page.index(BEGIN) + len(BEGIN), page.index(END)
+    return page[:a] + "\n" + generated + page[b:]
+
+
+def main():
+    data, text = build()
+    page = open(REF, encoding="utf-8").read() if os.path.exists(REF) else None
+    new_page = splice(page, render_reference(data)) if page and BEGIN in page else page
+    if "--check" in sys.argv:
+        cur = open(OUT, encoding="utf-8").read() if os.path.exists(OUT) else ""
+        bad = []
+        if cur != text:
+            bad.append("docs/js/device-data.js")
+        if page != new_page:
+            bad.append("docs/reference.html")
+        if bad:
+            print(" and ".join(bad) + " out of date: run make data")
+            return 1
+        print("docs/js/device-data.js and docs/reference.html are current")
+        return 0
+    with open(OUT, "w", encoding="utf-8") as f:
+        f.write(text)
+    print("wrote docs/js/device-data.js")
+    if new_page is not None and new_page != page:
+        with open(REF, "w", encoding="utf-8") as f:
+            f.write(new_page)
+        print("updated docs/reference.html")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

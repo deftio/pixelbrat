@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en" class="bw_theme_alt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pixelbrat demo: the camera's web app, running on a simulated camera</title>
+<meta name="description" content="Try the Pixelbrat web app in your browser: live view, camera controls, recording, timelapse, motion detection, files, filters and the console, on a simulated ESP32-S3 camera.">
+<link rel="canonical" href="https://deftio.github.io/pixelbrat/demo.html">
+<meta name="robots" content="index,follow">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0a0e1a">
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Pixelbrat">
+<meta property="og:title" content="Pixelbrat demo">
+<meta property="og:description" content="Try the Pixelbrat web app in your browser: live view, camera controls, recording, timelapse, motion detection, files, filters and the console, on a simulated ESP32-S3 camera.">
+<meta property="og:url" content="https://deftio.github.io/pixelbrat/demo.html">
+<meta property="og:image" content="https://deftio.github.io/pixelbrat/img/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Pixelbrat logo next to its web app showing a live camera picture">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Pixelbrat demo">
+<meta name="twitter:description" content="Try the Pixelbrat web app in your browser: live view, camera controls, recording, timelapse, motion detection, files, filters and the console, on a simulated ESP32-S3 camera.">
+<meta name="twitter:image" content="https://deftio.github.io/pixelbrat/img/og.png">
+<script src="vendor/bitwrench.umd.min.js"></script>
+<script src="site.js"></script>
+<script src="js/device-data.js"></script>
+<script src="js/filters.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/app.js"></script>
+<script src="js/demo.js"></script>
+</head>
+<body>
+
+<header class="ps_topnav">
+  <nav class="ps_topnav_in" aria-label="Main">
+    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.0</span></a>
+    <div class="ps_tabs">
+      <a href="./" class="ps_tab">Home</a>
+      <a href="demo.html" class="ps_tab ps_active" aria-current="page">Demo</a>
+      <a href="setup.html" class="ps_tab">Setup</a>
+      <a href="reference.html" class="ps_tab">Reference</a>
+      <a href="docs.html" class="ps_tab">Docs</a>
+    </div>
+    <div class="ps_topnav_right">
+      <a href="https://github.com/deftio/pixelbrat" class="ps_icon_btn" title="Source on GitHub" aria-label="Source on GitHub"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></svg></a>
+      <button type="button" class="ps_icon_btn ps_theme" title="Light or dark" aria-label="Switch light or dark theme"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+    </div>
+  </nav>
+</header>
+
+<div id="app"></div>
+<noscript><main class="ps_main"><p>The demo needs JavaScript: it runs a simulated camera in this page.</p></main></noscript>
+
+</body>
+</html>
