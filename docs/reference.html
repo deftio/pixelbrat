@@ -36,11 +36,12 @@
     <div class="ps_tabs">
       <a href="./" class="ps_tab">Home</a>
       <a href="demo.html" class="ps_tab">Demo</a>
-      <a href="setup.html" class="ps_tab">Setup</a>
+      <a href="setup.html" class="ps_tab">Connect</a>
       <a href="reference.html" class="ps_tab ps_active" aria-current="page">Reference</a>
       <a href="docs.html" class="ps_tab">Docs</a>
     </div>
     <div class="ps_topnav_right">
+      <a id="ps-conn" class="ps_conn" href="setup.html" title="Connect to a camera over Bluetooth or WiFi"><span class="ps_dot ps_dot_off" aria-hidden="true"></span><span class="ps_conn_t">Not connected</span></a>
       <a href="https://github.com/deftio/pixelbrat" class="ps_icon_btn" title="Source on GitHub" aria-label="Source on GitHub"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></svg></a>
       <button type="button" class="ps_icon_btn ps_theme" title="Light or dark" aria-label="Switch light or dark theme"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
     </div>
@@ -232,13 +233,17 @@ camera starts its own access point when no network is saved or the saved one can
 Changing WiFi needs trust (see help auth).</p>
 <p class="ps_small ps_muted">Example</p><pre>wifi connect &quot;My Network&quot; &quot;secret&quot;
 wifi ap on</pre>
-<h3 id="cmd-ble"><code>ble</code>: Bluetooth: status and the WiFi setup window</h3>
+<h3 id="cmd-ble"><code>ble</code>: Bluetooth: on or off, the WiFi setup window, always on</h3>
 <pre>ble status
-ble open | close</pre>
-<p>The camera is discoverable for WiFi setup and its Bluetooth console, under the device name (see name).
-WiFi credentials are accepted
-over Bluetooth only while the setup window is open: no WiFi saved, WiFi down, 5 minutes after boot,
-or 5 minutes after `ble open` / a long press on BOOT.</p>
+ble open | close
+ble always on | off</pre>
+<p>Bluetooth carries WiFi setup, photos and a console, under the device name (see name).
+It slows WiFi while it is on (the radio has to share), so by default it starts only when needed:
+no WiFi saved, WiFi out of reach for 20 seconds, `ble open` or a long press on BOOT. Once on, it
+stays on until the next restart. `ble always on` keeps it on from boot, for photos and the console
+over Bluetooth at any time.
+WiFi credentials are accepted over Bluetooth only while the setup window is open: no WiFi saved,
+WiFi down, 5 minutes after boot, or 5 minutes after `ble open` / a long press on BOOT.</p>
 <h3 id="cmd-name"><code>name</code>: device name: mDNS (&lt;name&gt;.local), Bluetooth and access point</h3>
 <pre>name
 name &lt;name&gt;</pre>
@@ -364,17 +369,37 @@ board &lt;name&gt;</pre>
 <section id="ble" class="ps_card" aria-labelledby="ble-h">
   <div class="ps_card_head"><h2 id="ble-h">Bluetooth</h2></div>
   <div class="ps_card_body">
-    <p>Two GATT services, advertised under the device name.</p>
+    <p>Three GATT services, advertised under the device name. Bluetooth slows WiFi while it is on (the radio is shared), so by default it starts only when needed: no WiFi saved, WiFi out of reach for 20 seconds, <code>ble open</code> or a long press on BOOT. Once on, it stays on until the camera restarts; <code>ble always on</code> keeps it on from boot. The <a href="setup.html">Connect page</a> uses all three.</p>
+    <h3>WiFi setup</h3>
     <table>
       <thead><tr><th>UUID</th><th>Characteristic</th><th>Use</th></tr></thead>
       <tbody>
         <tr><td><code>b7e10001-3c4d-4e8a-9f21-7069786c6272</code></td><td>service</td><td>WiFi provisioning</td></tr>
-        <tr><td><code>b7e10002-…</code></td><td>SSID</td><td>write</td></tr>
-        <tr><td><code>b7e10003-…</code></td><td>password</td><td>write only; never readable</td></tr>
-        <tr><td><code>b7e10004-…</code></td><td>command</td><td>write <code>connect</code>, <code>forget</code> or <code>scan</code></td></tr>
-        <tr><td><code>b7e10005-…</code></td><td>status</td><td>read and notify: <code>{"name","fw","state","ssid","ip","host","ap","setup"}</code>, plus <code>"scanning"</code> while scanning and <code>"refused"</code> after a write outside the setup window</td></tr>
-        <tr><td><code>b7e10006-…</code></td><td>networks</td><td>read: <code>[[ssid, rssi, secure], …]</code> after a scan</td></tr>
-        <tr><td><code>6e400001-b5a3-f393-e0a9-e50e24dcca9e</code></td><td>Nordic UART</td><td>the console: write lines to <code>6e400002-…</code>, output arrives on <code>6e400003-…</code></td></tr>
+        <tr><td><code>b7e10002-3c4d-4e8a-9f21-7069786c6272</code></td><td>SSID</td><td>write</td></tr>
+        <tr><td><code>b7e10003-3c4d-4e8a-9f21-7069786c6272</code></td><td>password</td><td>write only; never readable</td></tr>
+        <tr><td><code>b7e10004-3c4d-4e8a-9f21-7069786c6272</code></td><td>command</td><td>write <code>connect</code>, <code>forget</code>, <code>scan</code>, <code>restart</code>, <code>always on</code> or <code>always off</code>. Every write here needs the setup window.</td></tr>
+        <tr><td><code>b7e10005-3c4d-4e8a-9f21-7069786c6272</code></td><td>status</td><td>read and notify: <code>{"name","fw","state","ssid","ip","host","ap","rssi","camera","always","setup"}</code>, plus <code>"why"</code> (why the last WiFi attempt failed, in words), <code>"scanning"</code> while scanning and <code>"refused"</code> after a write outside the setup window. A notification can be cut to the MTU: read the value for the whole of it.</td></tr>
+        <tr><td><code>b7e10006-3c4d-4e8a-9f21-7069786c6272</code></td><td>networks</td><td>read: <code>[[ssid, rssi, secure], …]</code> after a scan</td></tr>
+      </tbody>
+    </table>
+    <h3>Photos</h3>
+    <table>
+      <thead><tr><th>UUID</th><th>Characteristic</th><th>Use</th></tr></thead>
+      <tbody>
+        <tr><td><code>b7e10007-3c4d-4e8a-9f21-7069786c6272</code></td><td>service</td><td>a photo over Bluetooth, at the camera's current resolution</td></tr>
+        <tr><td><code>b7e10008-3c4d-4e8a-9f21-7069786c6272</code></td><td>control</td><td>write <code>snap</code> (a fresh photo), <code>resend &lt;offset&gt; &lt;length&gt;</code> (a range again), <code>cancel</code>, or <code>auth &lt;password&gt;</code> (first, when the camera has a web password). One command at a time: wait for the info before the next.</td></tr>
+        <tr><td><code>b7e10009-3c4d-4e8a-9f21-7069786c6272</code></td><td>info</td><td>read and notify: <code>{"state"}</code> is <code>ready</code>, <code>sending</code>, <code>sent</code> or <code>error</code> (with <code>"error"</code>); with a photo, <code>"size","crc","seq","width","height"</code> (CRC-32, as zlib); and <code>"password"</code></td></tr>
+        <tr><td><code>b7e1000a-3c4d-4e8a-9f21-7069786c6272</code></td><td>data</td><td>notify: a 4-byte little-endian offset, then up to MTU − 7 bytes of the JPEG. Pieces may arrive before the <code>sending</code> info: keep them. Ask with <code>resend</code> for any range that never came, then check the CRC.</td></tr>
+      </tbody>
+    </table>
+    <p class="ps_small ps_muted">About 50 KB/s with a 512-byte MTU (Chrome on macOS): a 640×480 photo takes about a second. Without a web password anyone in Bluetooth range can take a photo, as anyone on your network can over WiFi.</p>
+    <h3>Console</h3>
+    <table>
+      <thead><tr><th>UUID</th><th>Characteristic</th><th>Use</th></tr></thead>
+      <tbody>
+        <tr><td><code>6e400001-b5a3-f393-e0a9-e50e24dcca9e</code></td><td>Nordic UART service</td><td>the console, for any BLE terminal app</td></tr>
+        <tr><td><code>6e400002-b5a3-f393-e0a9-e50e24dcca9e</code></td><td>RX</td><td>write: keystrokes or lines in</td></tr>
+        <tr><td><code>6e400003-b5a3-f393-e0a9-e50e24dcca9e</code></td><td>TX</td><td>notify: console output</td></tr>
       </tbody>
     </table>
   </div>
@@ -385,7 +410,7 @@ board &lt;name&gt;</pre>
   <div class="ps_footer_in">
     <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.0 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
     <nav class="ps_footer_links" aria-label="Footer">
-      <a href="./">Home</a><a href="demo.html">Demo</a><a href="setup.html">Setup</a><a href="reference.html">Reference</a><a href="docs.html">Docs</a><a href="https://github.com/deftio/pixelbrat">GitHub</a><a href="llms.txt">llms.txt</a>
+      <a href="./">Home</a><a href="demo.html">Demo</a><a href="setup.html">Connect</a><a href="reference.html">Reference</a><a href="docs.html">Docs</a><a href="https://github.com/deftio/pixelbrat">GitHub</a><a href="llms.txt">llms.txt</a>
     </nav>
   </div>
 </footer>

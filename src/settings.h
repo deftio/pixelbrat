@@ -19,6 +19,7 @@ struct Settings {
   String board;           // board profile name; empty = the build's default
   bool cors = false;      // send Access-Control-Allow-Origin: * (for other web apps, e.g. Metrobrat)
   bool ntp = false;       // set the clock from pool.ntp.org when online
+  bool bleAlways = false; // keep Bluetooth on (it slows WiFi); otherwise it starts only when needed
 
   // Camera
   uint8_t framesize = 8;  // framesize_t (VGA)

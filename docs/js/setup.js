@@ -1,22 +1,30 @@
-/* Pixelbrat setup over Web Bluetooth: WiFi provisioning and the Bluetooth console.
+/* Pixelbrat Connect page: a real camera over Web Bluetooth (WiFi setup, photos, console),
+ * and the way to its own web app on the same WiFi.
  *
- * The camera is always discoverable, but accepts WiFi changes (save, scan, forget)
- * only during its setup window: no WiFi saved, WiFi down, the first 5 minutes after
- * boot, or 5 minutes after a long press on BOOT (or `ble open` at the USB console).
- * Its status says whether the window is open (`setup`), and `refused` when it dropped
- * a write because it was not. Keep the UUIDs in step with src/ble.cpp (make test checks).
+ * The Bluetooth link lives only as long as this page: browsers drop it when you leave.
+ * The page says so, shows the link's state in the site's top bar (site.js psConn), and
+ * asks before you navigate away while connected.
+ *
+ * The camera accepts WiFi changes (save, scan, forget) only during its setup window: no
+ * WiFi saved, WiFi down, the first 5 minutes after boot, or 5 minutes after a long press
+ * on BOOT (or `ble open` at the USB console). Photos follow the web password: none set,
+ * anyone in range may take one; set, the page sends `auth <password>` first.
+ * Keep the UUIDs in step with src/ble.cpp (make test checks).
  */
 (function () {
   'use strict';
   var U = function (n) { return 'b7e1000' + n + '-3c4d-4e8a-9f21-7069786c6272'; };
   var SVC = U(1), CH = { ssid: U(2), pass: U(3), cmd: U(4), status: U(5), nets: U(6) };
+  var PH = U(7), PH_CH = { ctrl: U(8), info: U(9), data: U('a') };
   var NUS = '6e400001-b5a3-f393-e0a9-e50e24dcca9e', NUS_RX = '6e400002-b5a3-f393-e0a9-e50e24dcca9e', NUS_TX = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
   var enc = new TextEncoder(), dec = new TextDecoder();
-  var dev = null, chars = {}, rx = null, scanTimer = null, last = null, consoleText = '';
+  var dev = null, chars = {}, ph = {}, rx = null, scanTimer = null, last = null, consoleText = '';
   var CLOSED = 'The camera is not accepting WiFi changes right now (its setup window is closed). ' +
     'Hold BOOT on the camera for 3 seconds, or type ble open at its USB console, then try again within 5 minutes.';
+  var STORE = 'pb-camera';
   var $ = function (id) { return document.getElementById(id); };
-  function say(t) { bw.patch('su-status', t); }
+  function say(t) { bw.patch('su-msg', t || ''); }
+  function connected() { return !!(dev && dev.gatt && dev.gatt.connected); }
 
   document.addEventListener('DOMContentLoaded', function () {
     if (!(navigator.bluetooth && navigator.bluetooth.requestDevice)) {
@@ -28,16 +36,77 @@
     $('su-scan').addEventListener('click', scan);
     $('su-save').addEventListener('click', save);
     $('su-forget').addEventListener('click', forget);
+    $('su-snap').addEventListener('click', snap);
     $('su-con-in').addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { send(e.target.value); e.target.value = ''; }
     });
     $('su-con-send').addEventListener('click', function () { send($('su-con-in').value); $('su-con-in').value = ''; });
+    $('su-open').addEventListener('click', function () { openApp($('su-addr').value); });
+    $('su-addr').addEventListener('keydown', function (e) { if (e.key === 'Enter') openApp(e.target.value); });
+    var saved = remembered();
+    if (saved) $('su-addr').value = saved.ip || saved.host || '';
+    showRemembered();
+    render();
+    // Leaving the page ends the Bluetooth link: ask first.
+    window.addEventListener('beforeunload', function (e) { if (connected()) { e.preventDefault(); e.returnValue = ''; } });
   });
+
+  // ---------------- connection state, shown in one place ----------------
+  function render() {
+    var on = connected(), s = last;
+    $('su-connect').hidden = on;
+    $('su-disconnect').hidden = !on;
+    $('su-snap').disabled = !on || !!job;
+    $('su-dot').className = 'ps_dot ' + (on ? 'ps_dot_on' : 'ps_dot_off');
+    bw.patch('su-head', on ? 'Connected over Bluetooth to ' + dev.name : 'Not connected');
+    bw.patch('su-sub', on ? 'This page holds the Bluetooth link: it ends if you leave or close the page.'
+      : 'Bluetooth reaches about 10 m and needs no network. The link lasts while this page is open.');
+    if (window.psConn) window.psConn(on ? 'on' : 'off', on ? 'Bluetooth: ' + dev.name : 'Not connected');
+
+    var bt = on ? dev.name + (s ? ' · firmware ' + s.fw + (s.camera ? ' · ' + s.camera : '') : '') : 'not connected';
+    var wifi = '–', app = '–';
+    if (on && s) {
+      if (s.state === 'connected') wifi = 'on "' + s.ssid + '"' + (s.rssi ? ' (' + s.rssi + ' dBm' + (s.rssi < -80 ? ', weak' : '') + ')' : '');
+      else if (s.ssid) wifi = 'not on "' + s.ssid + '" yet' + (s.why ? ': ' + s.why : '');
+      else wifi = 'no network saved: choose one below';
+      if (s.ap) wifi += '. Its own network is on: join ' + dev.name + ', then open http://192.168.4.1/';
+      if (s.state === 'connected' && s.ip) app = { t: 'a', a: { href: 'http://' + s.ip + '/', target: '_blank', rel: 'noopener' }, c: 'http://' + s.ip + '/ ↗' };
+      else app = 'once the camera is on your WiFi';
+    }
+    if (on) bw.mount('#su-facts', [fact('Bluetooth', bt), fact('WiFi', wifi), fact('Camera app', app)]);
+    else bw.clear('#su-facts');
+    // Bluetooth slows WiFi; by default it runs only until the camera restarts.
+    if (!on || !s) return bw.clear('#su-bleopt');
+    bw.mount('#su-bleopt', { t: 'div', a: { class: 'ps_bleopt' }, c: [
+      { t: 'label', a: { class: 'ps_check' }, c: [
+        { t: 'input', a: { type: 'checkbox', id: 'su-always', checked: s.always ? 'checked' : undefined, onchange: function (e) { setAlways(e.target.checked); } } },
+        ' Keep Bluetooth on after a restart (photos and console over Bluetooth any time; WiFi runs slower)'] },
+      !s.always && s.state === 'connected'
+        ? { t: 'span', c: [' · ', { t: 'a', a: { href: '#', onclick: function (e) { e.preventDefault(); restart(); } }, c: 'Restart the camera' }, ' to turn Bluetooth off and give WiFi full speed'] }
+        : null
+    ] });
+  }
+
+  async function setAlways(on) {
+    if (!(await canChange())) return render();
+    try { await write('cmd', on ? 'always on' : 'always off'); setTimeout(readStatus, 600); } catch (e) { say('Write failed: ' + e.message); }
+  }
+  async function restart() {
+    if (!(await canChange())) return;
+    if (!confirm('Restart the camera? This page loses its Bluetooth link; the camera comes back on WiFi in a few seconds.')) return;
+    try { await write('cmd', 'restart'); say('Restarting. Open the camera\'s app below once it is back on WiFi.'); } catch (e) { say('Write failed: ' + e.message); }
+  }
+  function fact(k, v) { return { t: 'div', a: { class: 'ps_fact' }, c: [{ t: 'span', a: { class: 'ps_fact_k' }, c: k }, { t: 'span', c: v }] }; }
 
   async function connect() {
     try {
-      dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC] }], optionalServices: [SVC, NUS] });
-      dev.addEventListener('gattserverdisconnected', function () { say('Disconnected.'); chars = {}; rx = null; out('\n(disconnected)\n'); });
+      dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC] }], optionalServices: [SVC, PH, NUS] });
+      dev.addEventListener('gattserverdisconnected', function () {
+        chars = {}; ph = {}; rx = null;
+        out('\n(disconnected)\n');
+        say('Bluetooth disconnected.');
+        render();
+      });
       say('Connecting to ' + dev.name + '…');
       var gatt = await dev.gatt.connect();
       var svc = await gatt.getPrimaryService(SVC);
@@ -46,6 +115,16 @@
       await chars.status.startNotifications();
       chars.status.addEventListener('characteristicvaluechanged', readStatus);
       await readStatus();
+      say('');
+      try {
+        var p = await gatt.getPrimaryService(PH);
+        for (var j in PH_CH) ph[j] = await p.getCharacteristic(PH_CH[j]);
+        await ph.info.startNotifications();
+        ph.info.addEventListener('characteristicvaluechanged', photoInfo);
+        await ph.data.startNotifications();
+        ph.data.addEventListener('characteristicvaluechanged', photoData);
+        bw.patch('su-photo-msg', '');
+      } catch (e) { ph = {}; bw.patch('su-photo-msg', 'This camera\'s firmware has no Bluetooth photos.'); }
       try {
         var nus = await gatt.getPrimaryService(NUS);
         rx = await nus.getCharacteristic(NUS_RX);
@@ -55,41 +134,36 @@
         out('Connected to ' + dev.name + '. Type help.\n');
         await rx.writeValueWithoutResponse(enc.encode('\n'));
       } catch (e) { out('(no Bluetooth console: ' + e.message + ')\n'); }
-    } catch (e) { say('Bluetooth: ' + e.message); }
+      render();
+    } catch (e) { say('Bluetooth: ' + e.message); render(); }
   }
 
-  function disconnect() { if (dev && dev.gatt.connected) dev.gatt.disconnect(); }
+  function disconnect() { if (connected()) dev.gatt.disconnect(); }
 
   async function readStatus() {
     if (!chars.status) return null;
     var s;
     try { s = JSON.parse(dec.decode(await chars.status.readValue())); } catch (e) { return null; }
     last = s;
-    say(dev.name + ' · firmware ' + s.fw + '\nWiFi: ' + s.state + (s.ssid ? ' (' + s.ssid + ')' : ' (none saved)') + (s.ip ? '\nAddress: ' + s.ip : '') +
-      (s.ap ? '\nIts own access point is on.' : '') +
-      (s.setup === false ? '\nSetup window: closed. Hold BOOT for 3 seconds to change WiFi.' : s.setup ? '\nSetup window: open' : '') +
-      (s.refused ? '\n' + CLOSED : ''));
+    if (s.refused) say(CLOSED);
     if (s.ssid && !$('su-ssid').value) $('su-ssid').value = s.ssid;
-    if (s.state === 'connected' && s.ip) {
-      var url = 'http://' + s.ip + '/';
-      bw.mount('#su-go', { t: 'div', a: { class: 'ps_note' }, c: [
-        { t: 'div', a: { style: 'font-size:16px;font-weight:600' }, c: ['On WiFi. Open ', { t: 'a', a: { href: url, target: '_blank', rel: 'noopener' }, c: url }] },
-        { t: 'div', c: 'or http://' + s.host + '.local/ on networks with mDNS. Stay on the same WiFi as the camera.' }
-      ] });
-    } else bw.clear('#su-go');
+    bw.patch('su-window', s.setup === false ? 'Setup window: closed. Hold BOOT on the camera for 3 seconds to change WiFi.' : s.setup ? 'Setup window: open.' : '');
+    if (s.state === 'connected' && s.ip) remember({ name: dev.name, ip: s.ip, host: s.host ? s.host + '.local' : '', ssid: s.ssid, seen: Date.now() });
     if (s.scanning === undefined && scanTimer) { clearTimeout(scanTimer); scanTimer = null; showNets(); }
+    render();
     return s;
   }
 
   async function canChange() {
     if (!chars.cmd) { say('Connect over Bluetooth first.'); return false; }
     var s = await readStatus();
-    if (s && s.setup === false) { say(dev.name + '\n' + CLOSED); return false; }
+    if (s && s.setup === false) { say(CLOSED); return false; }
     return true;
   }
 
   async function write(ch, text) { await chars[ch].writeValueWithResponse(enc.encode(text)); }
 
+  // ---------------- WiFi ----------------
   async function scan() {
     if (!(await canChange())) return;
     bw.patch('su-scan-state', 'scanning…');
@@ -104,7 +178,7 @@
     try { list = JSON.parse(dec.decode(await chars.nets.readValue())); } catch (e) { /* empty */ }
     bw.mount('#su-nets', list.length ? list.map(function (n) {
       return { t: 'button', a: { type: 'button', class: 'ps_btn ps_btn_dark', onclick: function () { $('su-ssid').value = n[0]; $('su-pass').focus(); } },
-        c: [{ t: 'span', c: n[0] }, { t: 'span', a: { class: 'ps_muted' }, c: (n[2] ? '🔒 ' : '') + n[1] + ' dBm' }] };
+        c: [{ t: 'span', c: n[0] }, { t: 'span', a: { class: 'ps_muted' }, c: (n[2] ? '🔒 ' : '') + n[1] + ' dBm' + (n[1] < -80 ? ' · weak' : '') }] };
     }) : { t: 'span', a: { class: 'ps_muted' }, c: 'No networks found.' });
   }
 
@@ -124,7 +198,7 @@
   async function forget() {
     if (!(await canChange())) return;
     var ssid = last && last.ssid;
-    if (!ssid) return say(dev.name + '\nNo WiFi is saved, so there is nothing to forget.');
+    if (!ssid) return say('No WiFi is saved, so there is nothing to forget.');
     if (!confirm('Forget "' + ssid + '"? The camera leaves that network and starts its own access point.')) return;
     try {
       await write('cmd', 'forget');
@@ -133,7 +207,125 @@
     } catch (e) { say('Write failed: ' + e.message); }
   }
 
-  // ---- the Bluetooth console (Nordic UART service) ----
+  // ---------------- a photo over Bluetooth ----------------
+  var job = null;          // { t0, asm }
+  var infoWaiters = [];
+
+  async function photoInfo() {
+    var i;
+    try { i = JSON.parse(dec.decode(await ph.info.readValue())); } catch (e) { return; }
+    var w = infoWaiters.slice();
+    infoWaiters = [];
+    w.forEach(function (f) { f(i); });
+  }
+  function nextInfo(states, ms) {
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () { reject(new Error('the camera did not answer')); }, ms || 15000);
+      (function wait() {
+        infoWaiters.push(function (i) {
+          if (states.indexOf(i.state) >= 0 || i.state === 'error') { clearTimeout(timer); resolve(i); } else wait();
+        });
+      })();
+    });
+  }
+  function photoData(e) {
+    if (!job) return;
+    var v = e.target.value;
+    // Pieces can arrive before the info that says how big the photo is: keep them.
+    if (!job.asm) { job.early.push(new Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength))); return; }
+    job.asm.add(v);
+    var a = job.asm, dt = (performance.now() - job.t0) / 1000;
+    bw.patch('su-photo-bar', { style: 'width:' + Math.round(a.progress() * 100) + '%' });
+    bw.patch('su-photo-msg', Math.round(a.count / 1024) + ' of ' + Math.round(a.size / 1024) + ' KB · ' + (a.count / 1024 / Math.max(dt, 0.01)).toFixed(1) + ' KB/s');
+  }
+  async function ctrl(text) { await ph.ctrl.writeValueWithResponse(enc.encode(text)); }
+
+  async function snap() {
+    if (!ph.ctrl) return bw.patch('su-photo-msg', 'Connect over Bluetooth first.');
+    if (job) return;
+    job = { t0: performance.now(), early: [] };
+    render();
+    bw.patch('su-photo-bar', { style: 'width:0%' });
+    try {
+      var pw = $('su-photo-pass').value;
+      if (pw) {
+        var waitAuth = nextInfo(['ready']);
+        await ctrl('auth ' + pw);
+        var a = await waitAuth;
+        if (a.state === 'error') throw new Error(a.error);
+      }
+      bw.patch('su-photo-msg', 'Taking a photo…');
+      var waitStart = nextInfo(['sending']);
+      await ctrl('snap');
+      var info = await waitStart;
+      if (info.state === 'error') {
+        if (/password/.test(info.error)) $('su-photo-auth').hidden = false;
+        throw new Error(info.error);
+      }
+      job.asm = new PixelbratBlePhoto.Assembler(info.size, info.crc);
+      job.early.forEach(function (p) { job.asm.add(p); });
+      job.early = [];
+      var done = await nextInfo(['sent'], 120000);
+      if (done.state === 'error') throw new Error(done.error);
+      // Ask again for anything the radio dropped, a few times.
+      for (var round = 0; round < 6 && !job.asm.complete(); round++) {
+        var miss = job.asm.missing(1)[0];
+        var waitSent = nextInfo(['sent'], 30000);
+        await ctrl('resend ' + miss[0] + ' ' + miss[1]);
+        var r = await waitSent;
+        if (r.state === 'error') throw new Error(r.error);
+      }
+      if (!job.asm.complete()) throw new Error('pieces still missing after retries; try again closer to the camera');
+      if (!job.asm.ok()) throw new Error('the photo arrived damaged (CRC mismatch); try again');
+      showPhoto(job.asm.bytes, info, (performance.now() - job.t0) / 1000);
+    } catch (e) {
+      bw.patch('su-photo-msg', 'Photo: ' + e.message);
+    } finally {
+      job = null;
+      render();
+    }
+  }
+
+  function showPhoto(bytes, info, secs) {
+    var img = $('su-photo-img'), dl = $('su-photo-dl');
+    if (img.src.indexOf('blob:') === 0) URL.revokeObjectURL(img.src);
+    var url = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+    img.src = url;
+    img.hidden = false;
+    dl.href = url;
+    dl.download = (dev ? dev.name : 'pixelbrat') + '-' + new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19) + '.jpg';
+    dl.hidden = false;
+    bw.patch('su-photo-bar', { style: 'width:100%' });
+    bw.patch('su-photo-msg', info.width + '×' + info.height + ' · ' + Math.round(info.size / 1024) + ' KB in ' + secs.toFixed(1) + ' s (' +
+      (info.size / 1024 / secs).toFixed(1) + ' KB/s) · checked');
+  }
+
+  // ---------------- the camera's own app, on the same WiFi ----------------
+  function remembered() { try { return JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { return null; } }
+  function remember(c) {
+    try { localStorage.setItem(STORE, JSON.stringify(c)); } catch (e) { /* private mode */ }
+    if (!$('su-addr').value) $('su-addr').value = c.ip;
+    showRemembered();
+  }
+  function showRemembered() {
+    var c = remembered();
+    if (!c || !c.ip) return bw.clear('#su-last');
+    var url = 'http://' + c.ip + '/';
+    bw.mount('#su-last', { t: 'p', a: { class: 'ps_small ps_muted' }, c: [
+      'Last seen: ' + c.name + ' at ', { t: 'a', a: { href: url, target: '_blank', rel: 'noopener' }, c: url },
+      (c.host ? ' (' + c.host + ')' : '') + (c.ssid ? ' on "' + c.ssid + '"' : '') + ', ' + new Date(c.seen).toLocaleString() + '. ',
+      { t: 'a', a: { href: '#', onclick: function (e) { e.preventDefault(); try { localStorage.removeItem(STORE); } catch (x) { /* ignore */ } showRemembered(); } }, c: 'Forget' }
+    ] });
+  }
+  function openApp(addr) {
+    addr = (addr || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    if (!addr) return bw.patch('su-open-msg', 'Enter the camera\'s address, for example 192.168.1.40 or pixelbrat-f99e34.local');
+    if (!/^[a-z0-9.\-:[\]]+$/i.test(addr)) return bw.patch('su-open-msg', 'That does not look like an address.');
+    bw.patch('su-open-msg', '');
+    window.open('http://' + addr + '/', '_blank', 'noopener');
+  }
+
+  // ---------------- the Bluetooth console (Nordic UART service) ----------------
   function out(s) {
     consoleText += s.replace(/\r/g, '');
     if (consoleText.length > 40000) consoleText = consoleText.slice(-30000);

@@ -12,6 +12,7 @@
 #include "core/controls.h"
 #include "core/help.h"
 #include "core/json.h"
+#include "core/link.h"
 #include "core/motion.h"
 #include "core/paths.h"
 #include "core/resolutions.h"
@@ -489,6 +490,89 @@ static void test_board_profiles_have_no_pin_clashes() {
   TEST_ASSERT_NULL(boardFind("no-such-board"));
 }
 
+// ---------------- link: WiFi reasons, CRC, photos over Bluetooth ----------------
+
+void test_wifi_reason_text() {
+  TEST_ASSERT_EQUAL_STRING("", pb::wifiReasonText(0));
+  TEST_ASSERT_NOT_NULL(strstr(pb::wifiReasonText(201), "2.4 GHz"));
+  TEST_ASSERT_NOT_NULL(strstr(pb::wifiReasonText(202), "password"));
+  TEST_ASSERT_NOT_NULL(strstr(pb::wifiReasonText(15), "weak"));     // a handshake timeout: either cause
+  TEST_ASSERT_NOT_NULL(strstr(pb::wifiReasonText(200), "antenna"));
+  TEST_ASSERT_NOT_NULL(strstr(pb::wifiReasonText(2), "antenna"));     // AUTH_EXPIRE: seen at -90 dBm, not a bad password
+  TEST_ASSERT_EQUAL_STRING("could not connect", pb::wifiReasonText(9999));
+}
+
+void test_const_eq() {
+  TEST_ASSERT_TRUE(pb::constEq("hunter22", "hunter22"));
+  TEST_ASSERT_FALSE(pb::constEq("hunter22", "hunter23"));
+  TEST_ASSERT_FALSE(pb::constEq("hunter2", "hunter22"));
+  TEST_ASSERT_FALSE(pb::constEq("hunter22", ""));
+  TEST_ASSERT_TRUE(pb::constEq("", ""));
+}
+
+void test_crc32_known_values() {
+  TEST_ASSERT_EQUAL_HEX32(0xCBF43926u, pb::crc32((const uint8_t*)"123456789", 9));
+  TEST_ASSERT_EQUAL_HEX32(0u, pb::crc32(nullptr, 0));
+  uint32_t part = pb::crc32((const uint8_t*)"1234", 4);   // continues across pieces
+  TEST_ASSERT_EQUAL_HEX32(0xCBF43926u, pb::crc32((const uint8_t*)"56789", 5, part));
+}
+
+void test_photo_cmd_parse() {
+  TEST_ASSERT_EQUAL(pb::PHOTO_SNAP, pb::parsePhotoCmd("snap").kind);
+  TEST_ASSERT_EQUAL(pb::PHOTO_SNAP, pb::parsePhotoCmd("  snap").kind);
+  TEST_ASSERT_EQUAL(pb::PHOTO_CANCEL, pb::parsePhotoCmd("cancel").kind);
+  pb::PhotoCmd r = pb::parsePhotoCmd("resend 1020 509");
+  TEST_ASSERT_EQUAL(pb::PHOTO_RESEND, r.kind);
+  TEST_ASSERT_EQUAL_UINT32(1020, r.offset);
+  TEST_ASSERT_EQUAL_UINT32(509, r.length);
+  pb::PhotoCmd a = pb::parsePhotoCmd("auth secret word");
+  TEST_ASSERT_EQUAL(pb::PHOTO_AUTH, a.kind);
+  TEST_ASSERT_EQUAL_STRING("secret word", a.arg);
+  for (const char* bad : {"", "snapx", "snap now", "resend", "resend 5", "resend 5 0", "resend -1 4", "resend 1 2 3",
+                          "resend 99999999999 1", "SNAP", "delete"})
+    TEST_ASSERT_EQUAL_MESSAGE(pb::PHOTO_BAD, pb::parsePhotoCmd(bad).kind, bad);
+  TEST_ASSERT_EQUAL(pb::PHOTO_BAD, pb::parsePhotoCmd(nullptr).kind);
+}
+
+void test_since_counts_from_the_first_true() {
+  pb::Since s;
+  TEST_ASSERT_EQUAL_UINT32(0, s.update(true, 4));        // starts now: 0, not "a long time" (a bug once started
+  TEST_ASSERT_EQUAL_UINT32(0, s.update(true, 4));        //  Bluetooth 4 s after boot as "WiFi out of reach")
+  TEST_ASSERT_EQUAL_UINT32(19996, s.update(true, 20000));
+  TEST_ASSERT_EQUAL_UINT32(0, s.update(false, 20001));
+  TEST_ASSERT_EQUAL_UINT32(0, s.update(true, 30000));
+  TEST_ASSERT_EQUAL_UINT32(500, s.update(true, 30500));
+  pb::Since w;                                            // across millis() wrap-around
+  w.update(true, 0xFFFFFF00u);
+  TEST_ASSERT_EQUAL_UINT32(0x200, w.update(true, 0x100));
+}
+
+static uint32_t le32(const uint8_t* p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24); }
+
+void test_photo_packets_cover_the_photo() {
+  uint8_t photo[1000], out[64], back[1000] = {0};
+  for (int i = 0; i < 1000; i++) photo[i] = (uint8_t)(i * 7);
+  uint32_t off = 0;
+  int packets = 0;
+  while (size_t n = pb::photoPacket(out, sizeof out, photo, sizeof photo, off)) {
+    TEST_ASSERT_EQUAL_UINT32(off, le32(out));
+    TEST_ASSERT_TRUE(n <= sizeof out);
+    memcpy(back + off, out + pb::kPhotoHeader, n - pb::kPhotoHeader);
+    off += n - pb::kPhotoHeader;
+    packets++;
+  }
+  TEST_ASSERT_EQUAL_UINT32(1000, off);
+  TEST_ASSERT_EQUAL(17, packets);   // 60 bytes each, the last 40
+  TEST_ASSERT_EQUAL_MEMORY(photo, back, 1000);
+  TEST_ASSERT_EQUAL(0, pb::photoPacket(out, 4, photo, 1000, 0));       // no room for data
+  TEST_ASSERT_EQUAL(0, pb::photoPacket(out, 64, photo, 1000, 1000));   // past the end
+  static uint8_t big[70000];                                            // offsets past 64 KB
+  big[69999] = 0xAB;
+  TEST_ASSERT_EQUAL(14, pb::photoPacket(out, 64, big, sizeof big, 69990));
+  TEST_ASSERT_EQUAL_UINT32(69990, le32(out));
+  TEST_ASSERT_EQUAL_HEX8(0xAB, out[13]);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_json_writer_nesting_and_commas);
@@ -510,6 +594,12 @@ int main(int, char**) {
   RUN_TEST(test_motion_clamp);
   RUN_TEST(test_timelapse_count_limit);
   RUN_TEST(test_timelapse_skips_missed_slots_and_duration);
+  RUN_TEST(test_wifi_reason_text);
+  RUN_TEST(test_const_eq);
+  RUN_TEST(test_crc32_known_values);
+  RUN_TEST(test_photo_cmd_parse);
+  RUN_TEST(test_photo_packets_cover_the_photo);
+  RUN_TEST(test_since_counts_from_the_first_true);
   RUN_TEST(test_timelapse_clamps_interval);
   RUN_TEST(test_help_entries_complete_and_findable);
   RUN_TEST(test_controls_parse_and_ranges);

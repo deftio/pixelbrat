@@ -11,8 +11,9 @@ follow the law where you are.
   erases everything.
 - **Stores** on the SD card, if one is in: the photos, recordings, timelapses and motion clips you or your
   settings make. Nothing else.
-- **Sends** pictures only to the browsers and programs you point at it, on your own network, or over USB or
-  Bluetooth for console text.
+- **Sends** pictures only to the browsers and programs you point at it: on your own network, or over Bluetooth
+  to a browser that asks for a photo (with your web password, if you set one). Console text goes over USB or
+  Bluetooth.
 - **Announces** itself on your network as `pixelbrat.local` (mDNS, or `<name>.local`), and over Bluetooth
   and as an access point as `pixelbrat-xxxxxx` (from the end of its MAC address) or the name you gave it.
 - **Contacts** no server on the internet, with one opt-in exception: with `time ntp on` it asks
@@ -31,8 +32,10 @@ download them.
 - No analytics, cookies, trackers, ads or third-party fonts.
 - The **Docs** page fetches `README.md` from `raw.githubusercontent.com` (also GitHub).
 - The **Demo** runs a simulated camera in your browser. Nothing is sent anywhere.
-- The **Setup** page talks to your camera directly over Bluetooth (Web Bluetooth). The browser asks your
-  permission first; the WiFi password you type goes to the camera, not to any server.
+- The **Connect** page talks to your camera directly over Bluetooth (Web Bluetooth). The browser asks your
+  permission first; the WiFi password you type goes to the camera, not to any server, and photos come from the
+  camera to that page only. It keeps the camera's last address in your browser's `localStorage`
+  (`pb-camera`) to offer it next time; "Forget" removes it.
 
 ## Questions
 

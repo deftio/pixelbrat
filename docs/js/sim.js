@@ -315,7 +315,7 @@
         motion: { enabled: motion.enabled, score: +motion.score.toFixed(3), events: motion.events },
         storage: { mounted: true, total_bytes: TOTAL, free_bytes: TOTAL - usedBytes() },
         wifi: { state: 'connected', ssid: 'demo-network', ip: '192.168.1.42', rssi: -54, ap: false, ap_ip: '' },
-        ble: { connected: false, setup_open: false }, auth: cfg.auth };
+        ble: { on: false, always: false, connected: false, setup_open: false }, auth: cfg.auth };
     }
     function stats() {
       return { uptime_s: uptime(),
@@ -494,7 +494,7 @@
         if (body.enabled !== undefined) { motion.bg = null; motion.warm = 0; }
         return ok({ ok: true, motion: motionJson() });
       }
-      if (G && path === '/api/wifi') return ok({ state: 'connected', ssid: 'demo-network', connected: true, ip: '192.168.1.42', rssi: -54, channel: 6,
+      if (G && path === '/api/wifi') return ok({ state: 'connected', ssid: 'demo-network', connected: true, ip: '192.168.1.42', rssi: -54, last_error: '', channel: 6,
         mac: '02:00:00:5E:1F:00', hostname: cfg.name + '.local', ap_fallback: cfg.ap_fallback, ap: { active: false, forced: false, ssid: 'pixelbrat-5e1f00', ip: '', clients: 0 },
         scanning: false, networks: [{ ssid: 'demo-network', rssi: -54, secure: true, channel: 6 }, { ssid: 'neighbours', rssi: -78, secure: true, channel: 11 }] });
       if (P && path === '/api/wifi') return err(403, 'the demo camera keeps its network');

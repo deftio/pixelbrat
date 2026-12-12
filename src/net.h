@@ -17,8 +17,11 @@ String netApIp();               // access point address, "" if off
 String netApSsid();
 String netSsid();               // the saved network
 int netRssi();
+const char* netLastError();     // why the last attempt to join failed, in words; "" when connected or none yet
+int netLastErrorCode();
 void netConnect(const String& ssid, const String& pass);   // saves and connects
 void netForget();
+void netPowerSave(bool on);     // WiFi modem sleep: needed while Bluetooth runs, slower replies
 void netSetAp(bool on);         // force the access point on, or back to automatic
 bool netApForced();
 void netSettingsChanged();      // CORS etc.

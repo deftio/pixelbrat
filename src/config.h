@@ -35,3 +35,4 @@
 #define BLE_BOOT_WINDOW_MS   (5UL * 60UL * 1000UL)   // Bluetooth WiFi setup open after boot
 #define BLE_MANUAL_WINDOW_MS (5UL * 60UL * 1000UL)   // after `ble open` or a long press on BOOT
 #define BLE_NOTIFY_PER_TICK  8
+#define BLE_PHOTO_PER_TICK   12          // photo packets per 10 ms at most, while the stack has free buffers

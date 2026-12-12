@@ -81,7 +81,7 @@ function createMock(opts) {
     motion: { enabled: st.motion.enabled, score: motionJson().score, events: st.motion.events },
     storage: { mounted: true, total_bytes: TOTAL, free_bytes: TOTAL - used() },
     wifi: { state: 'connected', ssid: 'mock-network', ip: '127.0.0.1', rssi: -50, ap: false, ap_ip: '' },
-    ble: { connected: false, setup_open: false }, auth: !!password });
+    ble: { on: false, always: false, connected: false, setup_open: false }, auth: !!password });
   const stats = () => ({ uptime_s: uptime(),
     camera: { frames: st.seq, dropped: 0, errors: 0, fps: st.fps || 20, fps_target: st.fps, avg_frame_bytes: frames[0].length, bytes_per_s: frames[0].length * (st.fps || 20), last_seq: st.seq, pool_bytes: 4 * 65536, demand: viewers.size },
     stream: { enabled: st.streamOn, port: SPORT, clients: viewers.size, max_clients: 4, served: 0, frames_sent: 0, bytes_sent: 0, skipped: 0, fps: 0, bytes_per_s: 0 },
@@ -95,7 +95,7 @@ function createMock(opts) {
   const config = () => ({ name: st.name, hostname: st.name + '.local', board: D.boards[0].name, board_default: D.boards[0].name, wifi_ssid: 'mock-network',
     ap_fallback: st.apFallback, ap_ssid: 'pixelbrat-00c0de', auth: !!password, cors: st.cors, ntp: st.ntp, stream_enabled: st.streamOn, record_fps: 0,
     timelapse: { interval_ms: 5000, count: 0, duration_s: 0 }, boot_count: 1 });
-  const wifi = scan => Object.assign({ state: 'connected', ssid: 'mock-network', connected: true, ip: '127.0.0.1', rssi: -50, channel: 6, mac: '02:00:00:00:c0:de',
+  const wifi = scan => Object.assign({ state: 'connected', ssid: 'mock-network', connected: true, ip: '127.0.0.1', rssi: -50, last_error: '', channel: 6, mac: '02:00:00:00:c0:de',
     hostname: st.name + '.local', ap_fallback: st.apFallback, ap: { active: false, forced: false, ssid: 'pixelbrat-00c0de', ip: '', clients: 0 }, scanning: false },
     scan ? { networks: [{ ssid: 'mock-network', rssi: -50, secure: true, channel: 6 }, { ssid: 'neighbours', rssi: -78, secure: true, channel: 11 }] } : {});
   const storage = () => ({ supported: true, present: true, mounted: true, interface: 'spi', card: 'SDHC', total_bytes: TOTAL, used_bytes: used(), free_bytes: TOTAL - used() });

@@ -62,6 +62,7 @@ void settingsLoad() {
   settings.board = str("board", "");
   settings.cors = prefs.getBool("cors", false);
   settings.ntp = prefs.getBool("ntp", false);
+  settings.bleAlways = prefs.getBool("bleon", false);
   settings.framesize = prefs.getUChar("fsize", PB_DEFAULT_FRAMESIZE);
   settings.fps = prefs.getUChar("fps", PB_DEFAULT_FPS);
   settings.streamOn = prefs.getBool("stream", true);
@@ -99,6 +100,7 @@ void settingsSave() {
   prefs.putBool("apfb", settings.apFallback);
   prefs.putBool("cors", settings.cors);
   prefs.putBool("ntp", settings.ntp);
+  prefs.putBool("bleon", settings.bleAlways);
   prefs.putUChar("fsize", settings.framesize);
   prefs.putUChar("fps", settings.fps);
   prefs.putBool("stream", settings.streamOn);

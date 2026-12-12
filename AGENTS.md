@@ -40,7 +40,7 @@ with a test that fails without it. CI runs `make test` only; run `make build` yo
 | `src/net.*` | WiFi (station, retry, AP fallback), mDNS, the HTTP API (ESPAsyncWebServer), SSE, WebSocket console, access control (password, Origin, trust) |
 | `src/jobs.*` | Recording (AVI), timelapse, motion (decode, detect, act) tasks and their JSON |
 | `src/storage.*` | SD card (SD_MMC 1-bit or SPI per board), listing, safe file operations |
-| `src/ble.cpp` | Bluetooth: WiFi provisioning (setup window) and the Nordic UART console. UUIDs shared with `docs/js/setup.js` and `docs/reference.html` |
+| `src/ble.cpp` | Bluetooth, started only when needed: WiFi provisioning (setup window), photos (`src/core/link.*` for the packets; `docs/js/blephoto.js` puts them back together) and the Nordic UART console. UUIDs shared with `docs/js/setup.js` and `docs/reference.html` |
 | `src/cli.*` | The console on [xelp](https://github.com/deftio/xelp): one command table (`kCommands`), sessions for USB, Bluetooth, each WebSocket and one-shot HTTP; trust rules (`locked()`) |
 | `src/settings.*` | NVS-backed settings, debounced saves |
 | `src/device.*` | Shared state: device lock, board, id, clock, events, LED, BOOT button, and the JSON documents (`/api/info`, `capabilities`, `status`, `stats`, `camera`, `config`, `help`) |
@@ -97,6 +97,9 @@ with a test that fails without it. CI runs `make test` only; run `make build` yo
 ## Gotchas
 
 - Arduino-ESP32 2.0.x (IDF 4.4), via `platform = espressif32@7.0.0`. BLE is Bluedroid (`std::string` values).
+- **Bluetooth needs WiFi modem sleep** (IDF aborts in `coex_core_enable` otherwise), and modem sleep made WiFi
+  replies 300 to 500 ms on a XIAO. So WiFi runs without it, and `bleStart()` turns it on just before Bluetooth
+  starts; Bluetooth then stays on until restart (Bluedroid does not restart cleanly). A test checks the order.
 - The XIAO's SD chip select (GPIO 21) is also its user LED: the LED is driven only when no card is mounted.
 - `camera_fb_t` buffers go back to the driver at once: frames are copied into the slots, then released.
 - A sensor's maximum resolution decides `cameraResolutionSupported()`; the frame buffers are sized for it at

@@ -191,8 +191,34 @@
       '.ps_topnav a.ps_tab': { padding: '6px 6px', fontSize: '13px' },
       '.ps_doc h2, .ps_doc h3': { scrollMarginTop: '92px' }
     },
+    '[hidden]': { display: 'none !important' },   // over display rules on buttons and fields
+    // Connection: the indicator in the top bar (every page) and the bar on the Connect page
+    '.ps_dot': { display: 'inline-block', width: '9px', height: '9px', borderRadius: '50%', flex: 'none', background: '#64748b' },
+    '.ps_dot_on': { background: '#4ade80', boxShadow: '0 0 0 3px rgba(74,222,128,.22)' },
+    '.ps_dot_sim': { background: '#fbbf24' },
+    '.ps_topnav a.ps_conn': { display: 'inline-flex', alignItems: 'center', gap: '7px', padding: '5px 10px', borderRadius: '999px', fontSize: '12.5px',
+      color: '#c9d2e3', textDecoration: 'none', border: '1px solid rgba(255,255,255,.14)', whiteSpace: 'nowrap' },
+    '.ps_topnav a.ps_conn:hover': { background: 'rgba(255,255,255,.08)' },
+    '.ps_topnav a.ps_conn.ps_conn_on': { color: '#bbf7d0', borderColor: 'rgba(74,222,128,.45)' },
+    '.ps_connbar': { background: 'var(--ps-surface)', border: '1px solid var(--ps-border)', borderRadius: '10px', padding: '14px 18px', margin: '0 0 18px' },
+    '.ps_connbar_top': { display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' },
+    '.ps_connbar_top .ps_dot': { width: '12px', height: '12px' },
+    '.ps_connbar_text': { flex: '1 1 260px', minWidth: 0 },
+    '.ps_connbar h2': { fontSize: '18px', margin: 0 },
+    '.ps_facts': { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '8px 18px', marginTop: '12px', fontSize: '14px' },
+    '.ps_facts:empty': { display: 'none' },
+    '.ps_fact': { display: 'flex', flexDirection: 'column', gap: '2px', padding: '8px 10px', borderRadius: '6px', background: 'var(--ps-surface-2)', overflowWrap: 'anywhere' },
+    '.ps_fact_k': { fontSize: '11px', textTransform: 'uppercase', letterSpacing: '.06em', color: 'var(--ps-muted)', fontWeight: 600 },
+    '.ps_connbar .ps_status:not(:empty)': { marginTop: '10px' },
+    '.ps_progress': { height: '6px', borderRadius: '3px', background: 'var(--ps-surface-2)', overflow: 'hidden', margin: '12px 0 6px' },
+    '.ps_progress_bar': { height: '100%', background: 'linear-gradient(90deg, var(--ps-accent), #a78bfa)', transition: 'width .15s' },
+    '.ps_bleopt': { marginTop: '10px', fontSize: '13.5px', color: 'var(--ps-muted)' },
+    '.ps_check': { cursor: 'pointer' },
+    '.ps_check input': { marginRight: '6px', verticalAlign: '-2px' },
+    '.ps_photo': { display: 'block', width: '100%', height: 'auto', marginTop: '10px', borderRadius: '8px', border: '1px solid var(--ps-border)' },
     '@media (max-width: 600px)': {
       '.ps_topnav .pb_ver': { display: 'none' },
+      '.ps_topnav a.ps_conn': { padding: '5px 8px' },
       '.ps_grid3': { gridTemplateColumns: '1fr' },
       '.ps_hero_brand b': { fontSize: '34px' },
       '.ps_strip_right': { marginLeft: 0 }
@@ -207,7 +233,22 @@
     .forEach(function (k) { ordered[k] = RULES[k]; });
   bw.injectCSS(bw.css(ordered, { minify: true }), { id: 'ps_site_css' });
 
+  // The top bar's connection indicator. Only the Connect page talks to a real camera, and only
+  // while it is open (a Bluetooth link ends with the page); the demo runs a simulated one.
+  window.psConn = function (state, text) {
+    var a = document.getElementById('ps-conn');
+    if (!a) return;
+    a.className = 'ps_conn' + (state === 'on' ? ' ps_conn_on' : '');
+    a.firstChild.className = 'ps_dot ' + (state === 'on' ? 'ps_dot_on' : state === 'sim' ? 'ps_dot_sim' : 'ps_dot_off');
+    a.lastChild.textContent = text;
+    a.title = state === 'on' ? text + '. Leaving the Connect page ends the Bluetooth link.'
+      : state === 'sim' ? 'The demo runs a simulated camera in this page. Connect a real one on the Connect page.'
+        : 'No camera connected to this page. Connect one over Bluetooth or WiFi.';
+  };
+
   document.addEventListener('DOMContentLoaded', function () {
+    if (/demo\.html$/.test(location.pathname)) window.psConn('sim', 'Simulated camera');
+    else window.psConn('off', 'Not connected');
     var btn = document.querySelector('.ps_theme');
     if (btn) btn.addEventListener('click', function () {
       var dark = !document.documentElement.classList.contains('bw_theme_alt');

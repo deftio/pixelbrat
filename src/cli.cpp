@@ -239,12 +239,21 @@ static void printWifiLine(Print& o) {
     o.printf("  wifi     connected to \"%s\", %s (%d dBm)  http://%s.local/\n", settings.ssid.c_str(), netIp().c_str(),
              netRssi(), settings.name.c_str());
   else if (settings.ssid.length())
-    o.printf("  wifi     %s \"%s\"\n", netStateText(), settings.ssid.c_str());
+    o.printf("  wifi     %s \"%s\"%s%s\n", strcmp(netStateText(), "connecting") == 0 ? "connecting to" : "not connected to",
+             settings.ssid.c_str(), *netLastError() ? ": " : "", netLastError());
   else
     o.println("  wifi     no network saved (wifi connect, or Bluetooth setup)");
   if (netApActive())
     o.printf("  ap       \"%s\" at http://%s/ (%d connected)%s\n", netApSsid().c_str(), netApIp().c_str(),
              (int)WiFi.softAPgetStationNum(), netApForced() ? ", on by request" : "");
+}
+
+static void printBleLine(Print& o) {
+  if (!bleOn())
+    o.println("  ble      off, so WiFi runs at full speed (starts when WiFi is down, on a long press on BOOT, or ble open)");
+  else
+    o.printf("  ble      on (%s)%s, %s; WiFi setup %s (WiFi is slower while Bluetooth is on)\n", bleWhy(), settings.bleAlways ? "" : " until restart",
+             bleConnected() ? "connected" : "advertising", bleSetupOpen() ? "open" : "closed");
 }
 
 static void cmdStatus(XelpArduino& c, int, const char**) {
@@ -273,7 +282,7 @@ static void cmdStatus(XelpArduino& c, int, const char**) {
   else
     c.printf("  sd       %s\n", storageConfigured() ? "no card mounted" : "none on this board");
   printWifiLine(c);
-  c.printf("  ble      %s; WiFi setup %s\n", bleConnected() ? "connected" : "advertising", bleSetupOpen() ? "open" : "closed");
+  printBleLine(c);
   c.printf("  clock    %s\n", clockValid(deviceEpoch()) ? "set" : "not set (file names use boot count)");
 }
 
@@ -714,11 +723,22 @@ static void cmdBle(XelpArduino& c, int argc, const char** argv) {
     bleOpenWindow(BLE_MANUAL_WINDOW_MS);
   } else if (argc >= 2 && is(argv[1], "close")) {
     bleClose();
+  } else if (argc >= 3 && is(argv[1], "always")) {
+    bool on;
+    if (!parseOnOff(argv[2], on)) { usage(c, "ble"); return; }
+    if (locked(c)) return;
+    settings.bleAlways = on;
+    settingsSaveSoon();
+    if (on) bleRequest();
+    c.println(on ? "Bluetooth stays on (WiFi is slower while it is on)"
+                 : (bleOn() ? "saved: Bluetooth turns off at the next restart, and WiFi runs at full speed"
+                            : "saved: Bluetooth starts only when needed"));
   } else if (argc >= 2 && !is(argv[1], "status")) {
     usage(c, "ble");
     return;
   }
-  c.printf("Bluetooth \"%s\": %s; WiFi setup window %s\n", bleName().c_str(), bleConnected() ? "connected" : "advertising",
+  printBleLine(c);
+  c.printf("  name     \"%s\"; WiFi setup window %s\n", bleName().c_str(),
            bleSetupOpen() ? "open" : "closed (open while WiFi is down, or after a long press on BOOT)");
 }
 

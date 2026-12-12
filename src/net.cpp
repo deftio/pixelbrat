@@ -13,6 +13,7 @@
 #include "camera.h"
 #include "cli.h"
 #include "config.h"
+#include "core/link.h"
 #include "core/paths.h"
 #include "core/resolutions.h"
 #include "device.h"
@@ -36,6 +37,7 @@ static AsyncWebSocket ws("/ws");
 
 static bool apOn = false, apForced = false, wasConnected = false, mdnsUp = false;
 static uint32_t staAttemptMs = 0, connectedSinceMs = 0;
+static volatile int lastReason = 0;   // ESP-IDF disconnect reason of the last failed attempt, 0 when connected
 static String apSsid;
 
 struct Net {
@@ -56,6 +58,8 @@ String netApIp() { return apOn ? WiFi.softAPIP().toString() : String(); }
 String netApSsid() { return apSsid; }
 String netSsid() { return settings.ssid; }
 int netRssi() { return netStaConnected() ? WiFi.RSSI() : 0; }
+int netLastErrorCode() { return netStaConnected() ? 0 : lastReason; }
+const char* netLastError() { return pb::wifiReasonText(netLastErrorCode()); }
 
 const char* netStateText() {
   if (netStaConnected()) return "connected";
@@ -96,16 +100,20 @@ void netConnect(const String& ssid, const String& pass) {
   settingsSaveSecrets();
   deviceLog("joining \"%s\"", ssid.c_str());
   wasConnected = false;
+  lastReason = 0;
   staBegin();
   bleNotifyStatus();
 }
 
 void netForget() {
+  lastReason = 0;
   settingsClearWifi();
   WiFi.disconnect(false, true);
   deviceLog("WiFi credentials erased");
   bleNotifyStatus();
 }
+
+void netPowerSave(bool on) { WiFi.setSleep(on); }
 
 void netSetAp(bool on) {
   apForced = on;
@@ -231,6 +239,7 @@ void netWifiJson(JsonWriter& w, bool withScan) {
       .kv("connected", conn)
       .kv("ip", netIp().c_str())
       .kv("rssi", netRssi())
+      .kv("last_error", netLastError())
       .kv("channel", conn ? (int)WiFi.channel() : 0)
       .kv("mac", WiFi.macAddress().c_str())
       .kv("hostname", (settings.name + ".local").c_str())
@@ -261,13 +270,6 @@ void netSettingsChanged() {}
 // Access control
 // =====================================================================================
 
-static bool constEq(const char* a, const char* b) {
-  size_t la = strlen(a), lb = strlen(b);
-  uint8_t d = la != lb;
-  for (size_t i = 0; i < la; i++) d |= (uint8_t)(a[i] ^ b[i % (lb ? lb : 1)]);
-  return d == 0;
-}
-
 String netStreamToken() {
   if (!settings.authPass.length()) return "";
   String in = String("pixelbrat-stream:") + WiFi.macAddress() + ":" + settings.authPass;
@@ -280,7 +282,7 @@ String netStreamToken() {
 
 bool netAuthorized(const String& auth, const String& token) {
   if (!settings.authPass.length()) return true;
-  if (token.length() && constEq(token.c_str(), netStreamToken().c_str())) return true;
+  if (token.length() && pb::constEq(token.c_str(), netStreamToken().c_str())) return true;
   if (!auth.startsWith("Basic ") && !auth.startsWith("basic ")) return false;
   String b64 = auth.substring(6);
   b64.trim();
@@ -289,7 +291,7 @@ bool netAuthorized(const String& auth, const String& token) {
   if (mbedtls_base64_decode(out, sizeof out - 1, &n, (const unsigned char*)b64.c_str(), b64.length()) != 0) return false;
   out[n] = 0;
   const char* colon = strchr((const char*)out, ':');   // user name ignored
-  return colon && constEq(colon + 1, settings.authPass.c_str());
+  return colon && pb::constEq(colon + 1, settings.authPass.c_str());
 }
 
 static bool authorizedReq(AsyncWebServerRequest* r) {
@@ -764,9 +766,19 @@ void netBegin() {
   WiFi.setAutoReconnect(false);   // wifiLoop() retries, gently around access point users
   WiFi.mode(WIFI_STA);
   WiFi.setHostname(settings.name.c_str());
-  // Keep the default light modem sleep (WIFI_PS_MIN_MODEM). Bluetooth is always on, and with both radios IDF
-  // requires modem sleep: setSleep(false) makes the Bluetooth controller abort at boot (coex_core_enable).
-  WiFi.setSleep(true);
+  // Full speed: no modem sleep. Modem sleep (WIFI_PS_MIN_MODEM) wakes only at the router's beacons, which
+  // took replies from ~10 ms to 300-500 ms on a XIAO. Bluetooth needs it, though (IDF aborts in
+  // coex_core_enable otherwise), so bleLoop() turns it on before starting Bluetooth (netPowerSave).
+  WiFi.setSleep(false);
+  WiFi.onEvent([](arduino_event_id_t, arduino_event_info_t info) {
+    int r = info.wifi_sta_disconnected.reason;
+    if (r != lastReason) {
+      lastReason = r;
+      deviceLog("WiFi: %s (reason %d)", pb::wifiReasonText(r), r);
+      bleNotifyStatus();
+    }
+  }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+  WiFi.onEvent([](arduino_event_id_t, arduino_event_info_t) { lastReason = 0; }, ARDUINO_EVENT_WIFI_STA_GOT_IP);
   if (settings.ssid.length()) staBegin();
   else staAttemptMs = millis();
 

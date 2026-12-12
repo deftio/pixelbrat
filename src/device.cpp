@@ -338,7 +338,7 @@ std::string deviceStatusJson() {
       .kv("ap", netApActive())
       .kv("ap_ip", netApIp().c_str())
       .endObject();
-  w.key("ble").beginObject().kv("connected", bleConnected()).kv("setup_open", bleSetupOpen()).endObject();
+  w.key("ble").beginObject().kv("on", bleOn()).kv("always", settings.bleAlways).kv("connected", bleConnected()).kv("setup_open", bleSetupOpen()).endObject();
   w.kv("auth", settings.authPass.length() > 0);
   w.endObject();
   return w.text();

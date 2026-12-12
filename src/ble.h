@@ -1,9 +1,16 @@
-// Bluetooth LE: WiFi provisioning (docs/setup.html) and the Bluetooth console
-// (Nordic UART Service, for any BLE terminal app). No images over Bluetooth.
+// Bluetooth LE: WiFi provisioning and photos (docs/setup.html), and the Bluetooth console
+// (Nordic UART Service, for any BLE terminal app).
+//
+// Bluetooth slows WiFi (it needs WiFi modem sleep), so it starts only when needed: no WiFi
+// saved, WiFi unreachable for PB_WIFI_CONNECT_TIMEOUT_MS, `ble open` or a long press on BOOT,
+// or always with `ble always on`. Once on, it stays on until the next restart.
 #pragma once
 #include <Arduino.h>
 
-void bleBegin(const String& name);
+void bleBegin(const String& name);   // remembers the name; bleLoop() starts Bluetooth when needed
+void bleRequest();                  // start Bluetooth now, if it is not on
+bool bleOn();
+const char* bleWhy();               // why it started: "always on", "no WiFi saved", "asked for", "WiFi out of reach"                       // started (stays on until restart)
 void bleLoop();
 void bleOpenWindow(uint32_t ms);
 void bleClose();

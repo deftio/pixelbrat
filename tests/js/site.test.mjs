@@ -17,7 +17,8 @@ for (const page of PAGES) {
     assert.ok(title.length >= 10 && title.length <= 90, 'title length ' + title.length);
     const desc = h.match(/<meta name="description" content="([^"]+)">/)[1];
     assert.ok(desc.length >= 20 && desc.length <= 300, 'description length');
-    assert.match(h, /<link rel="canonical" href="https:\/\/deftio\.github\.io\/pixelbrat\//);
+    if (page === '404.html') assert.match(h, /<base href="\/pixelbrat\/">/, 'the 404 page works at any depth');
+    else assert.match(h, /<link rel="canonical" href="https:\/\/deftio\.github\.io\/pixelbrat\//);
     assert.match(h, /<meta property="og:image" content="https:\/\/deftio\.github\.io\/pixelbrat\/img\/og\.png">/);
     assert.match(h, /<meta name="viewport"/);
     assert.ok(h.includes(`class="pb_ver">v${VERSION}<`), 'version in the bar');
@@ -29,8 +30,8 @@ for (const page of PAGES) {
 
   test(`${page}: every local link, script and image exists`, () => {
     const h = read(page);
-    for (const m of h.matchAll(/(?:href|src)="([^"#]+)(?:#[^"]*)?"/g)) {
-      const u = m[1];
+    for (const m of h.replace(/<base [^>]+>/, '').matchAll(/(?:href|src)="([^"#]+)(?:#[^"]*)?"/g)) {
+      const u = m[1].replace(/^\/pixelbrat\//, '') || './';
       if (/^(https?:|mailto:|data:)/.test(u)) continue;
       const f = u === './' ? 'index.html' : u;
       assert.ok(fs.existsSync(path.join(DOCS, f)), `${page} -> ${u}`);

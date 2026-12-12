@@ -195,9 +195,9 @@
     },
     {
      "topic": "ble",
-     "summary": "Bluetooth: status and the WiFi setup window",
-     "usage": "ble status\nble open | close",
-     "details": "The camera is discoverable for WiFi setup and its Bluetooth console, under the device name (see name).\nWiFi credentials are accepted\nover Bluetooth only while the setup window is open: no WiFi saved, WiFi down, 5 minutes after boot,\nor 5 minutes after `ble open` / a long press on BOOT.",
+     "summary": "Bluetooth: on or off, the WiFi setup window, always on",
+     "usage": "ble status\nble open | close\nble always on | off",
+     "details": "Bluetooth carries WiFi setup, photos and a console, under the device name (see name).\nIt slows WiFi while it is on (the radio has to share), so by default it starts only when needed:\nno WiFi saved, WiFi out of reach for 20 seconds, `ble open` or a long press on BOOT. Once on, it\nstays on until the next restart. `ble always on` keeps it on from boot, for photos and the console\nover Bluetooth at any time.\nWiFi credentials are accepted over Bluetooth only while the setup window is open: no WiFi saved,\nWiFi down, 5 minutes after boot, or 5 minutes after `ble open` / a long press on BOOT.",
      "example": ""
     },
     {

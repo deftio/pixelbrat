@@ -21,18 +21,24 @@ test('every console command has help, and every top-level help topic is a comman
   }
 });
 
-test('Bluetooth UUIDs agree: firmware, setup page, reference', () => {
+test('Bluetooth UUIDs agree: firmware, Connect page, reference', () => {
   const ble = read('src/ble.cpp'), setup = read('docs/js/setup.js'), ref = read('docs/reference.html');
   const uuids = [...ble.matchAll(/#define \w+\s+"([0-9a-f-]{36})"/g)].map(m => m[1]);
-  assert.equal(uuids.length, 9);
-  const prov = uuids.filter(u => u.startsWith('b7e1'));
-  for (const u of prov) assert.equal(u.slice(8), '-3c4d-4e8a-9f21-7069786c6272');
+  assert.equal(uuids.length, 13);
+  const ours = uuids.filter(u => u.startsWith('b7e1'));
+  assert.equal(ours.length, 10);
+  // setup.js builds ours as 'b7e1000' + n + the shared tail, n = 1..9, a
   assert.ok(setup.includes("'b7e1000' + n + '-3c4d-4e8a-9f21-7069786c6272'"));
-  for (let n = 1; n <= 6; n++) assert.ok(prov.includes(`b7e1000${n}-3c4d-4e8a-9f21-7069786c6272`));
-  for (const u of uuids.filter(u => u.startsWith('6e4'))) assert.ok(setup.includes(u), 'setup.js has ' + u);
-  assert.ok(ref.includes('b7e10001-3c4d-4e8a-9f21-7069786c6272') && ref.includes('6e400001-b5a3-f393-e0a9-e50e24dcca9e'));
-  // the commands the setup page writes are the ones the firmware accepts
+  for (const u of ours) {
+    assert.equal(u.slice(8), '-3c4d-4e8a-9f21-7069786c6272');
+    const n = u[7];
+    assert.ok(setup.includes(/\d/.test(n) ? `U(${n})` : `U('${n}')`), 'setup.js uses ' + u);
+    assert.ok(ref.includes(u), 'reference.html lists ' + u);
+  }
+  for (const u of uuids.filter(u => u.startsWith('6e4'))) { assert.ok(setup.includes(u), 'setup.js has ' + u); assert.ok(ref.includes(u), 'reference has ' + u); }
+  // the commands the Connect page writes are the ones the firmware accepts
   for (const c of ['connect', 'forget', 'scan']) { assert.ok(ble.includes(`v == "${c}"`)); assert.ok(setup.includes(`'${c}'`)); }
+  for (const c of ['snap', 'resend ', 'auth ']) assert.ok(setup.includes(`'${c}`), 'setup.js sends ' + c);
 });
 
 test('the version is the same everywhere, and the changelog has a section for it', () => {
@@ -95,7 +101,11 @@ test('docs and site never mention analytics or third-party trackers', () => {
     assert.ok(!/goatcounter|google-analytics|gtag\(/i.test(read(f)), f);
 });
 
-test('WiFi keeps modem sleep, which Bluetooth needs (found on a XIAO: setSleep(false) aborts the BT controller at boot)', () => {
-  for (const f of ['src/net.cpp', 'src/main.cpp', 'src/stream.cpp', 'src/camera.cpp'])
-    assert.ok(!/setSleep\(\s*(false|WIFI_PS_NONE)|esp_wifi_set_ps\(\s*WIFI_PS_NONE/.test(read(f).replace(/\/\/.*$/gm, '')), f);
+test('Bluetooth turns WiFi modem sleep on before it starts (on a XIAO, IDF aborts in coex_core_enable otherwise)', () => {
+  const ble = read('src/ble.cpp');
+  const start = ble.slice(ble.indexOf('static void bleStart('));
+  const ps = start.indexOf('netPowerSave(true)'), init = start.indexOf('BLEDevice::init(');
+  assert.ok(ps > 0 && init > ps, 'netPowerSave(true) comes before BLEDevice::init');
+  assert.equal((ble.match(/BLEDevice::init\(/g) || []).length, 1, 'Bluetooth starts in one place');
+  for (const f of ['src/main.cpp', 'src/net.cpp', 'src/cli.cpp', 'src/device.cpp']) assert.ok(!/BLEDevice::init|btStart\(/.test(read(f)), f);
 });

@@ -34,7 +34,9 @@ Pixelbrat is a camera for your own network. It speaks plain HTTP, so **do not ex
 | **WiFi, name, password, board, reboot** | Only from a trusted console: USB, Bluetooth while the setup window is open, or the web through the camera's own access point. | Also from the web with the password. |
 | **Other web sites in your browser** | Cannot write: `POST` and `DELETE` must come from the camera's own page (Origin check; JSON content type required), unless you turn on CORS. The page cannot be framed (`X-Frame-Options: DENY`). | Same. |
 | **Bluetooth, WiFi setup** | Change the camera's WiFi only while the **setup window** is open: no WiFi saved, WiFi not connected, 5 minutes after power-up, or 5 minutes after holding BOOT for 3 seconds (`ble open`). The password characteristic is write-only. | Same. |
+| **Bluetooth photos** | Anyone in Bluetooth range (about 10 m) can take a photo while Bluetooth is on. | Send `auth <password>` first (compared in constant time, with a 1-second delay after a wrong one). Bluetooth here has no pairing, so the password crosses the air unencrypted. |
 | **Bluetooth console** (Nordic UART) | Read-only and camera commands; anything that can lock the owner out needs the setup window. | Same. |
+| **When Bluetooth is on** | Only when needed: no WiFi saved, WiFi out of reach for 20 seconds, BOOT held for 3 seconds or `ble open`, until the next restart; or always, with `ble always on` (trusted console). | Same. |
 | **Access point** | WPA2 with a random 10-character password generated on first boot, shown only on the USB console. | Same. |
 | **USB console** | Everything. Physical access is full access. | Same. |
 | **Flash** | Someone holding the camera can read its flash, including the saved WiFi password and the web password. Flash encryption is not enabled. | Same. |

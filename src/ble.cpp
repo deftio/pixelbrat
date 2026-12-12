@@ -1,4 +1,4 @@
-// Bluetooth: WiFi provisioning (docs/setup.html) and the Bluetooth console.
+// Bluetooth: WiFi provisioning (docs/setup.html), photos, and the Bluetooth console.
 //
 // The camera is always discoverable, so the console works at any time. WiFi
 // credentials are accepted only during a setup window: while no WiFi is saved, while
@@ -9,9 +9,13 @@
 #include <BLE2902.h>
 #include <BLEDevice.h>
 #include <BLEServer.h>
+#include <esp_gatt_common_api.h>
 
+#include "camera.h"
 #include "config.h"
 #include "core/json.h"
+#include "core/link.h"
+#include "device.h"
 #include "net.h"
 #include "settings.h"
 
@@ -23,13 +27,20 @@
 #define CH_STATUS "b7e10005-3c4d-4e8a-9f21-7069786c6272"   // read + notify (JSON)
 #define CH_NETS   "b7e10006-3c4d-4e8a-9f21-7069786c6272"   // read (JSON array of [ssid, rssi, secure])
 
+// Photos: write a command (src/core/link.h: snap, resend, cancel, auth), read the info (JSON),
+// and take the JPEG from data notifications (4-byte offset + bytes).
+#define PH_SVC  "b7e10007-3c4d-4e8a-9f21-7069786c6272"
+#define PH_CTRL "b7e10008-3c4d-4e8a-9f21-7069786c6272"   // write
+#define PH_INFO "b7e10009-3c4d-4e8a-9f21-7069786c6272"   // read + notify (JSON)
+#define PH_DATA "b7e1000a-3c4d-4e8a-9f21-7069786c6272"   // notify
+
 // Console over Bluetooth: the Nordic UART Service, so any BLE terminal app works.
 #define NUS_SVC "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 #define NUS_RX  "6e400002-b5a3-f393-e0a9-e50e24dcca9e"   // write: keystrokes / lines in
 #define NUS_TX  "6e400003-b5a3-f393-e0a9-e50e24dcca9e"   // notify: console output
 
 static BLEServer* srv;
-static BLECharacteristic *chStatus, *chNets, *nusTx;
+static BLECharacteristic *chStatus, *chNets, *nusTx, *phInfo, *phData;
 static uint16_t connId = 0;
 static std::string nusIn, nusOut;
 static portMUX_TYPE nusMux = portMUX_INITIALIZER_UNLOCKED;
@@ -44,12 +55,28 @@ static String pendingSsid, pendingPass;
 static volatile bool doConnect = false, doForget = false, doScan = false, scanAsked = false;
 static volatile bool statusDirty = false, refused = false;
 static bool lastWindow = false;
+static bool started = false;
+static volatile bool wanted = false, doRestart = false;
+static int8_t doAlways = -1;
+static pb::Since wifiDown;
+static const char* why = "";          // why Bluetooth started, for `ble` and status
+
+// Photo transfer state. The command arrives on the Bluetooth stack's task; bleTask acts on it.
+static portMUX_TYPE phMux = portMUX_INITIALIZER_UNLOCKED;
+static char phCmd[96];
+static volatile bool phPending = false;
+static FrameRef photo;                 // the photo being sent; holds one frame slot until released
+static uint32_t phCrc = 0, phOff = 0, phEnd = 0, phIdleMs = 0;
+static bool phAuthed = false;          // this connection gave the web password (needed only when one is set)
 
 const String& bleName() { return name; }
-bool bleAdvertising() { return advertising && !central; }
+bool bleOn() { return started; }
+void bleRequest() { wanted = true; }
+const char* bleWhy() { return why; }
+bool bleAdvertising() { return started && advertising && !central; }
 bool bleConnected() { return central; }
 void bleNotifyStatus() { statusDirty = true; }
-void bleOpenWindow(uint32_t ms) { windowUntil = millis() + ms; statusDirty = true; }
+void bleOpenWindow(uint32_t ms) { windowUntil = millis() + ms; wanted = true; statusDirty = true; }
 void bleClose() { windowUntil = 0; statusDirty = true; }
 
 bool bleSetupOpen() {
@@ -66,7 +93,11 @@ static std::string statusJson(bool refusedNow) {
       .kv("ssid", settings.ssid.c_str())
       .kv("ip", netIp().c_str())
       .kv("host", settings.name.c_str())
-      .kv("ap", netApActive());
+      .kv("ap", netApActive())
+      .kv("rssi", netRssi());
+  if (*netLastError()) w.kv("why", netLastError());
+  w.kv("camera", cameraOk() ? cameraSensorName() : "none");
+  w.kv("always", settings.bleAlways);
   if (netScanning()) w.kv("scanning", true);
   w.kv("setup", bleSetupOpen());
   if (refusedNow) w.kv("refused", true);
@@ -93,6 +124,10 @@ class ServerCb : public BLEServerCallbacks {
   }
   void onDisconnect(BLEServer*) override {
     central = false;
+    portENTER_CRITICAL(&phMux);
+    strcpy(phCmd, "disconnect");
+    phPending = true;
+    portEXIT_CRITICAL(&phMux);
     advertising = false;
     newConsoleSession();
   }
@@ -112,6 +147,9 @@ class WriteCb : public BLECharacteristicCallbacks {
       if (v == "connect") doConnect = true;
       else if (v == "forget") doForget = true;
       else if (v == "scan") doScan = true;
+      else if (v == "restart") doRestart = true;
+      else if (v == "always on") doAlways = 1;
+      else if (v == "always off") doAlways = 0;
     }
   }
 };
@@ -124,6 +162,117 @@ class NusRxCb : public BLECharacteristicCallbacks {
     portEXIT_CRITICAL(&nusMux);
   }
 };
+
+class PhotoCb : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic* c) override {
+    std::string v = c->getValue();
+    while (!v.empty() && (v.back() == '\n' || v.back() == '\r')) v.pop_back();
+    portENTER_CRITICAL(&phMux);
+    if (!phPending) {   // one command at a time: a client waits for the info before the next
+      strncpy(phCmd, v.c_str(), sizeof phCmd - 1);
+      phCmd[sizeof phCmd - 1] = 0;
+      phPending = true;
+    }
+    portEXIT_CRITICAL(&phMux);
+  }
+};
+
+static void photoInfo(const char* state, const char* error = nullptr) {
+  pb::JsonWriter w;
+  w.beginObject().kv("state", state);
+  if (error) w.kv("error", error);
+  if (photo) {
+    w.kv("size", (uint32_t)photo.len()).kv("crc", phCrc).kv("seq", photo.seq())
+        .kv("width", (int)photo.width()).kv("height", (int)photo.height());
+  }
+  w.kv("password", settings.authPass.length() > 0).endObject();
+  phInfo->setValue(w.text());
+  if (central) phInfo->notify();
+}
+
+static void photoCommand() {
+  char cmd[96];
+  portENTER_CRITICAL(&phMux);
+  bool have = phPending;
+  if (have) memcpy(cmd, phCmd, sizeof cmd);
+  portEXIT_CRITICAL(&phMux);
+  if (!have) return;
+  if (strcmp(cmd, "disconnect") == 0) {
+    photo.reset();
+    phOff = phEnd = 0;
+    phAuthed = false;
+  } else {
+    pb::PhotoCmd c = pb::parsePhotoCmd(cmd);
+    bool locked = settings.authPass.length() && !phAuthed;
+    if (c.kind == pb::PHOTO_AUTH) {
+      phAuthed = settings.authPass.length() && pb::constEq(c.arg, settings.authPass.c_str());
+      if (!phAuthed) vTaskDelay(pdMS_TO_TICKS(1000));   // slow down guessing
+      photoInfo(phAuthed || !settings.authPass.length() ? "ready" : "error", phAuthed || !settings.authPass.length() ? nullptr : "wrong password");
+    } else if (c.kind == pb::PHOTO_BAD) {
+      photoInfo("error", "unknown command: snap, resend <offset> <length>, cancel, auth <password>");
+    } else if (locked) {
+      photoInfo("error", "password needed: this camera has a web password; send auth <password> first");
+    } else if (c.kind == pb::PHOTO_SNAP) {
+      photo.reset();
+      phOff = phEnd = 0;
+      if (!cameraOk()) {
+        photoInfo("error", cameraError());
+      } else {
+        cameraPoke();
+        FrameRef last = cameraLatest();
+        photo = cameraWaitNewer(last ? last.seq() : 0, 3000);   // a fresh frame, as /capture?fresh=1
+        if (!photo) {
+          photoInfo("error", "no frame from the camera");
+        } else {
+          phCrc = pb::crc32(photo.data(), photo.len());
+          phOff = 0;
+          phEnd = photo.len();
+          photoInfo("sending");
+        }
+      }
+    } else if (c.kind == pb::PHOTO_RESEND) {
+      if (!photo || c.offset >= photo.len()) {
+        photoInfo("error", "nothing to resend: snap first");
+      } else {
+        phOff = c.offset;
+        phEnd = std::min<uint32_t>(photo.len(), c.offset + c.length);
+        photoInfo("sending");
+      }
+    } else if (c.kind == pb::PHOTO_CANCEL) {
+      phOff = phEnd = 0;
+      photoInfo("ready");
+    }
+  }
+  phIdleMs = millis();
+  portENTER_CRITICAL(&phMux);
+  phPending = false;
+  portEXIT_CRITICAL(&phMux);
+}
+
+static void pumpPhoto() {
+  if (!photo || phOff >= phEnd || !central) {
+    // Give the frame slot back once the client has had time to ask for missing pieces.
+    if (photo && phOff >= phEnd && millis() - phIdleMs > 20000) photo.reset();
+    return;
+  }
+  uint16_t mtu = srv->getPeerMTU(connId);
+  size_t cap = mtu > 23 ? std::min<size_t>(mtu - 3, 512) : 20;
+  uint8_t buf[512];
+  for (int k = 0; k < BLE_PHOTO_PER_TICK && phOff < phEnd; k++) {
+    // Notifications are not acknowledged: send only while the stack has buffers, or it drops them.
+    if (esp_ble_get_cur_sendable_packets_num(connId) < 2) break;
+    size_t room = std::min<size_t>(cap, pb::kPhotoHeader + (phEnd - phOff));
+    size_t n = pb::photoPacket(buf, room, photo.data(), photo.len(), phOff);
+    if (!n) break;
+    phData->setValue(buf, n);
+    phData->notify();
+    phOff += n - pb::kPhotoHeader;
+  }
+  if (phOff >= phEnd) {
+    phIdleMs = millis();
+    photoInfo("sent");
+  }
+}
 
 uint32_t bleCliSession() { return nusSession; }
 
@@ -171,13 +320,23 @@ static void pumpConsole() {
 
 static void bleTask(void*) {
   for (;;) {
+    photoCommand();
     pumpConsole();
+    pumpPhoto();
     vTaskDelay(pdMS_TO_TICKS(10));
   }
 }
 
 void bleBegin(const String& n) {
   name = n;
+  wanted = settings.bleAlways || !settings.ssid.length();
+}
+
+static void bleStart(const char* reason) {
+  started = true;
+  why = reason;
+  netPowerSave(true);   // before the controller starts: IDF aborts with both radios and no modem sleep
+  deviceLog("Bluetooth on as \"%s\": %s (WiFi is slower while it is on)", name.c_str(), reason);
   BLEDevice::init(name.c_str());
   BLEDevice::setMTU(517);
   srv = BLEDevice::createServer();
@@ -194,6 +353,16 @@ void bleBegin(const String& n) {
   chNets->setValue("[]");
   svc->start();
 
+  BLEService* ph = srv->createService(BLEUUID(PH_SVC), 10);
+  static PhotoCb pcb;
+  ph->createCharacteristic(PH_CTRL, BLECharacteristic::PROPERTY_WRITE)->setCallbacks(&pcb);
+  phInfo = ph->createCharacteristic(PH_INFO, BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+  phInfo->addDescriptor(new BLE2902());
+  phInfo->setValue("{\"state\":\"ready\"}");
+  phData = ph->createCharacteristic(PH_DATA, BLECharacteristic::PROPERTY_NOTIFY);
+  phData->addDescriptor(new BLE2902());
+  ph->start();
+
   BLEService* nus = srv->createService(BLEUUID(NUS_SVC), 10);
   static NusRxCb nrx;
   BLECharacteristic* rx =
@@ -206,11 +375,17 @@ void bleBegin(const String& n) {
   BLEAdvertising* adv = BLEDevice::getAdvertising();
   adv->addServiceUUID(SVC_UUID);
   adv->setScanResponse(true);
-  xTaskCreatePinnedToCore(bleTask, "bletx", 4096, nullptr, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(bleTask, "bletx", 6144, nullptr, 1, nullptr, 0);
   statusDirty = true;
 }
 
 void bleLoop() {
+  if (!started) {
+    // Start when asked, or when WiFi has been out of reach for a while (setup needs Bluetooth).
+    bool down = wifiDown.update(!netStaConnected(), millis()) > PB_WIFI_CONNECT_TIMEOUT_MS;
+    if (!wanted && !down) return;
+    bleStart(settings.bleAlways ? "always on" : !settings.ssid.length() ? "no WiFi saved" : wanted ? "asked for" : "WiFi out of reach");
+  }
   if (!advertising && !central) {
     BLEDevice::startAdvertising();
     advertising = true;
@@ -225,6 +400,17 @@ void bleLoop() {
       Serial.printf("[pixelbrat] Bluetooth: WiFi credentials for \"%s\"\n", ssid.c_str());
       netConnect(ssid, pass);
     }
+  }
+  if (doRestart) {
+    doRestart = false;
+    deviceLog("restart requested over Bluetooth");
+    deviceRebootSoon(800);
+  }
+  if (doAlways >= 0) {
+    settings.bleAlways = doAlways == 1;
+    doAlways = -1;
+    settingsSaveSoon();
+    statusDirty = true;
   }
   if (doForget) {
     doForget = false;

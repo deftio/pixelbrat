@@ -11,7 +11,7 @@ Then watch, capture, record, timelapse and filter in any browser, or drive it fr
 
 [Website](https://deftio.github.io/pixelbrat/) ·
 [Demo](https://deftio.github.io/pixelbrat/demo.html) ·
-[Setup](https://deftio.github.io/pixelbrat/setup.html) ·
+[Connect](https://deftio.github.io/pixelbrat/setup.html) ·
 [Reference](https://deftio.github.io/pixelbrat/reference.html) ·
 [Quick start](#quick-start)
 
@@ -28,7 +28,7 @@ Then watch, capture, record, timelapse and filter in any browser, or drive it fr
 | **Motion trigger** | On-camera detection with sensitivity, area, region and cooldown. Notify, save a photo, or record a clip. |
 | **Filters** | 34 filters in the browser that you can chain, tune and record: edges, blur, sharpen, emboss, a custom kernel editor, posterize, pixelate, threshold, false colour, rotate and crop, temporal average, frame difference, motion trails, histograms, an ASCII view. |
 | **Console** | One command set over USB serial, Bluetooth and the web, with help for every command: arguments, ranges, units, defaults and an example. |
-| **Setup** | WiFi from the website over Web Bluetooth, from the USB console, or through the camera's own access point. Found on the network as `pixelbrat.local`. |
+| **Connect** | From the website over Web Bluetooth: put it on WiFi, take photos with no network, use the console. Or set WiFi from the USB console or the camera's own access point. Found on the network as `pixelbrat.local`. |
 | **API** | Everything the web app does goes through a documented HTTP API with a live event stream, so a script can do it too. |
 
 No cloud, no accounts, no telemetry. The web app is built with [bitwrench.js](https://github.com/deftio/bitwrench) and served by the camera itself.
@@ -44,7 +44,7 @@ Pixelbrat is a sibling of [Firebrat](https://github.com/deftio/firebrat), the th
    pio run -e xiao-esp32s3-sense -t upload    # or esp32s3-eye, freenove-esp32s3-cam
    ```
 3. **Put it on WiFi**, any one of:
-   - open the [setup page](https://deftio.github.io/pixelbrat/setup.html) in Chrome or Edge and connect over Bluetooth;
+   - open the [Connect page](https://deftio.github.io/pixelbrat/setup.html) in Chrome or Edge and connect over Bluetooth;
    - at the USB console (`pio device monitor`): `wifi connect "MyNetwork" "my password"`;
    - join its access point, `pixelbrat-xxxxxx` (the USB console's `wifi status` shows the password), and open `http://192.168.4.1/`.
 4. **Open** `http://pixelbrat.local/`, or the address `wifi status` shows, on any phone or computer on that network.
@@ -93,6 +93,7 @@ The camera runs only as fast as someone needs: full speed while anything watches
 
 - **Station and access point.** With a network saved, the camera joins it and retries every 30 seconds if it drops. With none saved, or when it cannot reach the saved one for 20 seconds, it starts its own access point (named after the camera; the password is generated on first boot, and the USB console's `wifi status` shows it). The access point closes again once the camera is back on WiFi with nobody connected to it. `wifi fallback off` turns this off.
 - **mDNS.** The camera answers as `<name>.local` (default `pixelbrat.local`) and advertises `_http._tcp` and `_pixelbrat._tcp`. Android often lacks mDNS: use the address.
+- **Bluetooth starts when it is needed.** Bluetooth and WiFi share one radio, and WiFi needs power-save mode while Bluetooth is on, which made replies several times slower on a XIAO (a 10 KB photo took 2 to 20 seconds instead of half a second). So Bluetooth starts only when there is no WiFi saved, when the camera cannot reach its WiFi for 20 seconds, or when you hold BOOT for 3 seconds (`ble open`). Once on, it stays on until the camera restarts. `ble always on` keeps it on, for Bluetooth photos and the console at any time.
 - **Bluetooth setup window.** WiFi changes over Bluetooth are accepted only when the camera has no WiFi or cannot reach it, for 5 minutes after it starts, and for 5 minutes after you hold BOOT for 3 seconds (or type `ble open` at the USB console).
 - **Password.** `auth set <password>` at the USB console protects the web app, the API and the stream (HTTP Basic; any user name). Without a password, anyone on your network can watch.
 - **Trust.** Changing WiFi, the name, the password or the board, or rebooting, needs a trusted console: USB, Bluetooth while the setup window is open, or the web with a password set (or through the camera's own access point).
@@ -100,7 +101,7 @@ The camera runs only as fast as someone needs: full speed while anything watches
 
 ## Console
 
-Over USB (115200 baud: `pio device monitor`), Bluetooth (the setup page has a console, as does any Nordic UART app), or the web app's Terminal.
+Over USB (115200 baud: `pio device monitor`), Bluetooth (the Connect page has a console, as does any Nordic UART app), or the web app's Terminal.
 `help` lists the commands, and `help <command>` explains one in full.
 
 | Command | What it does |
@@ -247,7 +248,10 @@ Working with an AI coding agent? See [AGENTS.md](AGENTS.md). For a one-page summ
 |---------|-----|
 | `camera: not detected` | Reseat the camera ribbon (contacts the right way round), check the board choice with `board`, and power-cycle. |
 | `pixelbrat.local` does not open | Use the address from `wifi status` on the USB console; Android often lacks mDNS. Stay on the same WiFi. |
-| The setup page cannot change WiFi | The setup window has closed: hold BOOT for 3 seconds, or type `ble open` at the USB console. |
+| The Connect page cannot change WiFi | The setup window has closed: hold BOOT for 3 seconds, or type `ble open` at the USB console. |
+| The Connect page does not find the camera | Bluetooth is off while the camera is on WiFi (it slows WiFi): hold BOOT for 3 seconds, or `ble open` at the USB console. |
+| WiFi does not connect | `wifi status` says why: the network not found (out of range, or 5 GHz only), the password, or a weak signal. Fit the antenna: on the XIAO, the small one in the box clips onto the board's U.FL connector, and without it the range is a few metres. |
+| The camera is on WiFi but the browser cannot reach it | Be on the same network. Hotel, office and guest networks often keep devices apart: use the camera's own access point, or a phone hotspot. |
 | Low frame rate | Lower the resolution or the JPEG quality, add light, move closer to the router; Diagnostics shows the measured rate and the WiFi signal. |
 | No SD card | Use FAT32 or exFAT, insert it, run `fs mount`. On the XIAO the card sits on the camera board. |
 | The picture is upside down or mirrored | Flip and Mirror in the Live view, or `cam vflip 1` / `cam hmirror 1`. |

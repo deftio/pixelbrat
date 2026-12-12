@@ -95,11 +95,14 @@ const HelpEntry HELP[] = {
      "camera starts its own access point when no network is saved or the saved one cannot be reached.\n"
      "Changing WiFi needs trust (see help auth).",
      "wifi connect \"My Network\" \"secret\"\nwifi ap on"},
-    {"ble", "Bluetooth: status and the WiFi setup window", "ble status\nble open | close",
-     "The camera is discoverable for WiFi setup and its Bluetooth console, under the device name (see name).\n"
-     "WiFi credentials are accepted\n"
-     "over Bluetooth only while the setup window is open: no WiFi saved, WiFi down, 5 minutes after boot,\n"
-     "or 5 minutes after `ble open` / a long press on BOOT.",
+    {"ble", "Bluetooth: on or off, the WiFi setup window, always on", "ble status\nble open | close\nble always on | off",
+     "Bluetooth carries WiFi setup, photos and a console, under the device name (see name).\n"
+     "It slows WiFi while it is on (the radio has to share), so by default it starts only when needed:\n"
+     "no WiFi saved, WiFi out of reach for 20 seconds, `ble open` or a long press on BOOT. Once on, it\n"
+     "stays on until the next restart. `ble always on` keeps it on from boot, for photos and the console\n"
+     "over Bluetooth at any time.\n"
+     "WiFi credentials are accepted over Bluetooth only while the setup window is open: no WiFi saved,\n"
+     "WiFi down, 5 minutes after boot, or 5 minutes after `ble open` / a long press on BOOT.",
      ""},
     {"name", "device name: mDNS (<name>.local), Bluetooth and access point", "name\nname <name>",
      "Letters, digits and '-', up to 24 characters. Applies after a reboot.", "name pixelbrat-garage"},

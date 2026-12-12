@@ -28,7 +28,12 @@ The first release: firmware for ESP32-S3 camera boards, its web app, and the web
   `_pixelbrat._tcp`), HTTP API with JSON everywhere, Server-Sent Events, a WebSocket console, optional
   password (HTTP Basic) with a stream token, Origin checks on writes, optional CORS, trust rules for
   WiFi, name, password, board and reboot.
-- **Bluetooth:** WiFi provisioning service with a setup window, and the console over Nordic UART.
+- **Bluetooth:** WiFi provisioning service with a setup window, photos (a fresh JPEG in offset-tagged pieces,
+  paced by the stack's free buffers, with resend and a CRC-32; about 50 KB/s), and the console over Nordic UART.
+  Bluetooth starts only when needed (no WiFi, WiFi out of reach, BOOT, `ble open`) or always (`ble always on`),
+  because it needs WiFi modem sleep, which made WiFi several times slower.
+- **WiFi diagnosis:** `wifi status`, `/api/wifi` (`last_error`) and the Bluetooth status say why joining
+  failed, in words (network not found, password, weak signal).
 - **Console:** [xelp](https://github.com/deftio/xelp) on USB serial, Bluetooth, the WebSocket and `POST /api/cli`,
   with detailed help for every command and subcommand.
 - **Discoverable:** `GET /api/capabilities` reports the detected sensor, its resolutions, controls, storage
@@ -41,7 +46,9 @@ The first release: firmware for ESP32-S3 camera boards, its web app, and the web
 - **Filters** (`docs/js/filters.js`): 34 filters in eight groups, chainable, with presets, a kernel editor,
   histograms and an ASCII view.
 - **Website** on GitHub Pages: home, a demo running the web app on a simulated camera (`docs/js/sim.js`),
-  Bluetooth setup with a Bluetooth console, a reference generated from the firmware's tables, and the README.
+  a Connect page (WiFi setup, photos and a console over Web Bluetooth, the camera's state in one place, and a
+  link to its own app on the network), a connection indicator in the top bar of every page, a reference
+  generated from the firmware's tables, and the README.
 - **Tools:** `tools/pixelbrat.py` (Python client, standard library only), `tools/mock_device.js` (a pretend
   camera for working on the web app), `tools/export_device_data.py` (the firmware's tables for the website).
 - **Tests:** native C++ (Unity), JavaScript (`node:test`), Python (`unittest`), and a hardware smoke test.
