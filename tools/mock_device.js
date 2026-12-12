@@ -95,7 +95,7 @@ function createMock(opts) {
   const config = () => ({ name: st.name, hostname: st.name + '.local', board: D.boards[0].name, board_default: D.boards[0].name, wifi_ssid: 'mock-network',
     ap_fallback: st.apFallback, ap_ssid: 'pixelbrat-00c0de', auth: !!password, cors: st.cors, ntp: st.ntp, stream_enabled: st.streamOn, record_fps: 0,
     timelapse: { interval_ms: 5000, count: 0, duration_s: 0 }, boot_count: 1, last_restart: 'power on' });
-  const wifi = scan => Object.assign({ state: 'connected', ssid: 'mock-network', connected: true, ip: '127.0.0.1', rssi: -50, last_error: '', channel: 6, mac: '02:00:00:00:c0:de',
+  const wifi = scan => Object.assign({ state: 'connected', ssid: 'mock-network', saved: true, retry_s: 30, retry_paused: false, connected: true, ip: '127.0.0.1', rssi: -50, last_error: '', channel: 6, mac: '02:00:00:00:c0:de',
     hostname: st.name + '.local', ap_fallback: st.apFallback, ap: { active: false, forced: false, ssid: 'pixelbrat-00c0de', ip: '', clients: 0 }, scanning: false },
     scan ? { networks: [{ ssid: 'mock-network', rssi: -50, secure: true, channel: 6 }, { ssid: 'neighbours', rssi: -78, secure: true, channel: 11 }] } : {});
   const storage = () => ({ supported: true, formatting: false, format_error: '', present: true, mounted: true, interface: 'spi', card: 'SDHC', total_bytes: TOTAL, used_bytes: used(), free_bytes: TOTAL - used() });
@@ -153,6 +153,7 @@ function createMock(opts) {
   const err = (res, code, msg) => send(res, code, { ok: false, error: msg });
 
   const STATIC = { '/': 'web/index.html', '/index.html': 'web/index.html', '/js/app.js': 'docs/js/app.js', '/js/filters.js': 'docs/js/filters.js',
+    '/js/term.js': 'docs/js/term.js',
     '/img/logo.svg': 'docs/img/logo.svg', '/bitwrench.js': 'docs/vendor/bitwrench.umd.min.js' };
   const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml' };
 

@@ -6,12 +6,33 @@ All notable changes to Pixelbrat are listed here. Versions match git tags and
 
 ## v0.1.0 (unreleased)
 
-The first release: firmware for ESP32-S3 camera boards, its web app, and the website.
+The first release: firmware for ESP32-S3 camera boards, the web app it serves, and the website.
+
+### Highlights
+- **A camera you can use from any browser.** Live MJPEG stream, photos, AVI recording to the SD card,
+  timelapse and a motion trigger, all from the page the camera serves itself, or from a script over a
+  documented HTTP API. No cloud, no accounts.
+- **Works without a network.** Over Bluetooth, the website's Connect page shows which camera it is and how fast
+  it runs, takes full-size photos (1600x1200 in about 2 seconds), runs the console and sets up WiFi. Bluetooth
+  starts when it is needed and steps aside once WiFi is back, so WiFi keeps its full speed.
+- **Photos and video at their own sizes.** HD 1280x720 video and UXGA 1600x1200 photos by default; the camera
+  switches the sensor for a photo and back, and says plainly how to change either.
+- **Says what it is doing.** Which network it has joined or is serving, why WiFi failed, the sensor it found and
+  what that sensor supports, measured frame rates rather than promises. Every console shows what the others
+  changed, as the command that would do the same.
+- **Any SD card.** `fs format yes` (or Format card in the app) makes cards that ship as exFAT usable.
+- **34 filters in the browser**, chainable and recordable, so the camera only ever sends JPEG.
+- **Try it first** in the [demo](https://deftio.github.io/pixelbrat/demo.html): the same web app on a simulated
+  camera looking out over a mountain lake.
+- Run on a Seeed Studio XIAO ESP32S3 Sense with an OV3660. The ESP32-S3-EYE and Freenove builds compile but
+  have not been run yet: [board reports](https://github.com/deftio/pixelbrat/issues/new?template=board_report.yml)
+  are very welcome.
 
 ### Firmware
 - **Boards:** Seeed Studio XIAO ESP32S3 Sense, Espressif ESP32-S3-EYE, Freenove ESP32-S3 WROOM CAM (and boards
   with its pinout). Every build carries every profile; `board <name>` switches. Pin maps from the vendors'
-  schematics and Espressif's `camera_pins.h`. Built for all three; not yet run on each (board reports welcome).
+  schematics and Espressif's `camera_pins.h`. Run on the XIAO ESP32S3 Sense with an OV3660; the other two build
+  but have not been run yet (board reports welcome).
 - **Camera:** one acquisition task fills shared, reference-counted frame slots in PSRAM, with sequence numbers
   and timestamps; frame rate follows demand (full speed while anything watches, 2 fps idle). Resolution, frame
   rate target, JPEG quality and every sensor control the driver offers, with ranges, defaults and the controls
@@ -20,7 +41,7 @@ The first release: firmware for ESP32-S3 camera boards, its web app, and the web
 - **Capture:** `/capture`, a photo at the photo resolution (or the latest video frame), optionally saved to the
   SD card.
 - **Two resolutions:** video (stream, recording, motion; default HD 1280x720) and photos (`/capture`, Bluetooth,
-  timelapse; default UXGA 1600x1200, or the sensor's largest). `cam resolution video|photo <size>`, two pickers in
+  timelapse, the BOOT button; default UXGA 1600x1200, or the sensor's largest). `cam resolution video|photo <size>`, two pickers in
   Live, `still_resolution` in the API.
 - **Recording:** MJPEG AVI to the SD card with a proper index, a time limit and frame rate cap, rolling over at
   1 GB; status events every second.
@@ -32,8 +53,12 @@ The first release: firmware for ESP32-S3 camera boards, its web app, and the web
   `_pixelbrat._tcp`), HTTP API with JSON everywhere, Server-Sent Events, a WebSocket console, optional
   password (HTTP Basic) with a stream token, Origin checks on writes, optional CORS, trust rules for
   WiFi, name, password, board and reboot.
+- **Which network:** Settings → WiFi, the Connect page and `wifi status` say whether the camera has joined its
+  saved network, is serving its own (the access point), or both, and when it next tries. **Try again** buttons,
+  `wifi connect` on its own, `{"retry": true}` on `POST /api/wifi` and `retry` over Bluetooth rejoin the saved
+  network with its saved password.
 - **Bluetooth:** WiFi provisioning service with a setup window, photos (a fresh JPEG in offset-tagged pieces,
-  paced by the stack's free buffers, with resend and a CRC-32; about 50 KB/s), and the console over Nordic UART.
+  paced by the stack's free buffers, with resend and a CRC-32; 30 to 45 KB/s, so 1600x1200 in about 2 s), and the console over Nordic UART.
   Bluetooth starts only when needed (no WiFi, WiFi out of reach, BOOT, `ble open`) or always (`ble always on`),
   because it needs WiFi modem sleep, which made WiFi several times slower. It turns itself off again once WiFi
   has been up for 2 minutes with nothing connected over it. `uptime` and Diagnostics show why the camera last
@@ -45,7 +70,10 @@ The first release: firmware for ESP32-S3 camera boards, its web app, and the web
 - **Console:** [xelp](https://github.com/deftio/xelp) on USB serial, Bluetooth, the WebSocket and `POST /api/cli`,
   with detailed help for every command and subcommand. Changes made by another app (the web app, a script,
   the Connect page) are announced in every open console as the matching command. The browser consoles
-  (`docs/js/term.js`) behave like a serial terminal: whole rows, line scrolling, follow the newest line.
+  (`docs/js/term.js`) behave like a serial terminal: whole rows, line scrolling, follow the newest line, and show
+  what you type after the prompt. The web Terminal retries the WebSocket, reconnects after a dropout (saying so,
+  and sending what was typed meanwhile), spots a dead link with a heartbeat, and falls back to HTTP only when no
+  WebSocket gets through.
 - **Discoverable:** `GET /api/capabilities` reports the detected sensor, its resolutions, controls, storage
   and features, and says "unknown" rather than guessing.
 
@@ -55,7 +83,8 @@ The first release: firmware for ESP32-S3 camera boards, its web app, and the web
   Settings, Terminal and Diagnostics. Browser-side recording and timelapse need no SD card.
 - **Filters** (`docs/js/filters.js`): 34 filters in eight groups, chainable, with presets, a kernel editor,
   histograms and an ASCII view.
-- **Website** on GitHub Pages: home, a demo running the web app on a simulated camera (`docs/js/sim.js`),
+- **Website** on GitHub Pages: home, a demo running the web app on a simulated camera (`docs/js/sim.js`, a
+  drawn mountain lake at dusk with a boat that crosses now and then for the motion detector),
   a Connect page (WiFi setup, photos and a console over Web Bluetooth, the camera's state in one place: which camera, its
   photo size and its measured frame rates over WiFi and Bluetooth, and a link to its own app on the network), a connection indicator in the top bar of every page, a reference
   generated from the firmware's tables, and the README.

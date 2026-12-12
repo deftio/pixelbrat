@@ -53,7 +53,7 @@ function serve() {
     <div style="position:absolute;left:64px;top:84px;width:520px">
       <div style="display:flex;align-items:center;gap:18px"><img src="${logo}" width="96" height="96"><b style="font-size:66px;letter-spacing:-.03em">Pixelbrat</b></div>
       <div style="font-size:34px;font-weight:700;line-height:1.2;margin:28px 0 18px">Open-source firmware for ESP32-S3 camera boards</div>
-      <div style="font-size:22px;line-height:1.5;color:rgba(255,255,255,.85)">Live stream · photos · SD recording · timelapse · motion trigger · browser filters · BLE WiFi setup</div>
+      <div style="font-size:22px;line-height:1.5;color:rgba(255,255,255,.85)">Live stream · photos · SD recording · timelapse · motion trigger · browser filters · photos and setup over Bluetooth</div>
     </div>
     <img src="${shot}" style="position:absolute;left:640px;top:110px;width:640px;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.18)">
   </body></html>`);

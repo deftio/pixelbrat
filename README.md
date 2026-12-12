@@ -21,14 +21,15 @@ Then watch, capture, record, timelapse and filter in any browser, or drive it fr
 
 | | |
 |---|---|
-| **Live view** | An MJPEG stream on port 81 for up to four viewers at once, with a frame-rate cap, the measured rate, frame numbers and timestamps. The camera's own web page shows it; so do VLC, ffplay and a plain browser tab. |
-| **Photos** | A fresh full-resolution JPEG on request, downloaded or saved to the SD card. Burst mode in the app. |
+| **Live view** | An MJPEG stream on port 81 (HD 1280×720 by default) for up to four viewers at once, with a frame-rate cap, the measured rate, frame numbers and timestamps. The camera's own web page shows it; so do VLC, ffplay and a plain browser tab. |
+| **Photos** | A fresh JPEG at the photo resolution (1600×1200 by default, set apart from the video's), downloaded or saved to the SD card. Burst mode in the app. |
 | **Recording** | MJPEG AVI straight to the SD card, with or without a browser attached; files roll over at 1 GB. Or record WebM in the browser, no card needed. |
 | **Timelapse** | Photos at an interval, for a count or a duration, as numbered JPEGs ready for ffmpeg. Or collect frames in the browser and make the video there. |
 | **Motion trigger** | On-camera detection with sensitivity, area, region and cooldown. Notify, save a photo, or record a clip. |
 | **Filters** | 34 filters in the browser that you can chain, tune and record: edges, blur, sharpen, emboss, a custom kernel editor, posterize, pixelate, threshold, false colour, rotate and crop, temporal average, frame difference, motion trails, histograms, an ASCII view. |
-| **Console** | One command set over USB serial, Bluetooth and the web, with help for every command: arguments, ranges, units, defaults and an example. |
-| **Connect** | From the website over Web Bluetooth: put it on WiFi, take photos with no network, use the console. Or set WiFi from the USB console or the camera's own access point. Found on the network as `pixelbrat.local`. |
+| **Console** | One command set over USB serial, Bluetooth and the web, with help for every command: arguments, ranges, units, defaults and an example. Every console shows what the others changed. |
+| **Bluetooth** | From the website's [Connect page](https://deftio.github.io/pixelbrat/setup.html), with no network at all: put it on WiFi, see which camera it is and how fast it runs, take full-size photos (1600×1200 in about 2 seconds), use the console. |
+| **WiFi** | Joins your network and finds it again after a dropout; serves its own network when yours is out of reach. Found as `pixelbrat.local`. |
 | **API** | Everything the web app does goes through a documented HTTP API with a live event stream, so a script can do it too. |
 
 No cloud, no accounts, no telemetry. The web app is built with [bitwrench.js](https://github.com/deftio/bitwrench) and served by the camera itself.
@@ -36,7 +37,7 @@ Pixelbrat is a sibling of [Firebrat](https://github.com/deftio/firebrat), the th
 
 ## Quick start
 
-1. **Get a board** from [the table below](#boards), and a microSD card formatted FAT32 if you want to record on the camera.
+1. **Get a board** from [the table below](#boards), and a microSD card if you want to record on the camera (`fs format yes` makes any card FAT32).
 2. **Flash** with [PlatformIO](https://platformio.org/):
    ```sh
    git clone https://github.com/deftio/pixelbrat
@@ -63,7 +64,7 @@ Each build carries every board profile; the build only sets the default, and `bo
 | [Freenove ESP32-S3 WROOM CAM](https://github.com/Freenove/Freenove_ESP32_S3_WROOM_Board) and the many "ESP32-S3 CAM" boards with its pinout | `freenove-esp32s3-cam` | OV2640 or OV3660 | SD_MMC, 1-bit | LED on GPIO 2 |
 
 The pin maps come from the vendors' published schematics and Espressif's `camera_pins.h`; the [reference](https://deftio.github.io/pixelbrat/reference.html#boards) lists them.
-**This first release builds for all three boards but has not yet been run on each.** If you try one, please [send a board report](https://github.com/deftio/pixelbrat/issues/new?template=board_report.yml), whether it works or not.
+**So far this release has been run on the XIAO ESP32S3 Sense (with an OV3660); the other two build, but have not been run yet.** If you try one, please [send a board report](https://github.com/deftio/pixelbrat/issues/new?template=board_report.yml), whether it works or not.
 Another board is one entry in [`src/core/boards.cpp`](src/core/boards.cpp) and a build environment in [`platformio.ini`](platformio.ini); the tests check that its pins do not clash.
 
 The camera reports what it actually has: the sensor it found, the resolutions and controls that sensor supports, whether a card is present. Nothing is assumed from the board name. See `GET /api/capabilities` or `capabilities` at the console.
@@ -74,26 +75,37 @@ Open the camera's address in a browser. The views:
 
 | View | What it does |
 |------|--------------|
-| **Live** | The stream with resolution, frame rate and frame number on it; snapshot, save to SD, record, fullscreen; every camera control the sensor supports, grouped, with its range |
-| **Capture** | Fresh photos, single or burst, kept in the tab or saved to the card |
+| **Live** | The stream with resolution, frame rate and frame number on it; snapshot, save to SD, record, fullscreen; the video and photo resolutions, and every camera control the sensor supports, grouped, with its range |
+| **Capture** | Fresh photos at the photo resolution, single or burst, kept in the tab or saved to the card |
 | **Record** | Recording on the camera (time limit, frame-rate cap), recording in the browser, and the motion trigger |
 | **Timelapse** | On the camera, or in the browser with the video made there |
-| **Files** | The SD card: browse, preview photos, play AVI recordings in the page, download, delete |
+| **Files** | The SD card: browse, preview photos, play AVI recordings in the page, download, delete; mount or format the card |
 | **Filters** | The filter chain, presets, a kernel editor, side-by-side view, histogram, ASCII view; save a PNG or record the filtered video |
-| **Settings** | Name, WiFi, access point fallback, CORS, the clock, the stream |
-| **Terminal** | The console, over a WebSocket |
+| **Settings** | Name, WiFi (which network it is on, try the saved one again, join another), access point fallback, CORS, the clock, the stream |
+| **Terminal** | The console, over a WebSocket that reconnects by itself on a weak link |
 | **Diagnostics** | Measured frame rate, throughput, dropped frames, memory, WiFi signal, capture latency, events, raw JSON |
 
 The frame rate depends on resolution, JPEG quality, light (dark scenes expose longer) and the WiFi, so Pixelbrat measures it and shows the real number instead of promising one.
-As a rough guide, an OV2640 manages around 20 fps or more at VGA and a few fps at UXGA.
+As a rough guide, an OV2640 manages around 20 fps or more at VGA and a few fps at UXGA; a XIAO with an OV3660 measured 13.6 fps at HD with a 15 fps cap.
+
+**Two resolutions.** Video (the stream, recording and motion detection) and photos (Capture, `/capture`, Bluetooth, timelapse and the BOOT button) each have their own size: HD 1280×720 and UXGA 1600×1200 by default, or the sensor's largest if it has less. A sensor makes one size at a time, so for a photo at another size the camera switches it for a moment and back; viewers see a frame or two at the photo size. While recording, photos come at the video size. Change them in Live (Video resolution, Photo resolution), with `cam resolution video HD` / `cam resolution photo UXGA`, or `{"resolution": "HD", "still_resolution": "UXGA"}` on `POST /api/camera`.
 
 The camera runs only as fast as someone needs: full speed while anything watches, records or detects motion, and a couple of frames a second when idle.
 
 ## WiFi and access
 
-- **Station and access point.** With a network saved, the camera joins it and retries every 30 seconds if it drops. With none saved, or when it cannot reach the saved one for 20 seconds, it starts its own access point (named after the camera; the password is generated on first boot, and the USB console's `wifi status` shows it). The access point closes again once the camera is back on WiFi with nobody connected to it. `wifi fallback off` turns this off.
+- **Two networks: the one it joins, and its own.** The WiFi network and password you give it are saved; the
+  camera joins that network at every start and, while it is out of reach, tries again every 30 seconds with the
+  saved password (`wifi connect` with nothing after it, **Try again** in Settings → WiFi or on the Connect page
+  tries at once). With none saved, or when the saved one has been out of reach for 20 seconds, it also serves its
+  own network, an access point named after the camera, at `http://192.168.4.1/` (the password is generated on
+  first boot; the USB console's `wifi status` shows it). While someone is on that network the camera stops
+  retrying, since each try would drop them. It closes the access point once it is back on WiFi with nobody
+  connected; `wifi ap on` keeps it on, `wifi fallback off` never starts it. `wifi status`, Settings → WiFi and the
+  Connect page say which network it is on.
 - **mDNS.** The camera answers as `<name>.local` (default `pixelbrat.local`) and advertises `_http._tcp` and `_pixelbrat._tcp`. Android often lacks mDNS: use the address.
 - **Bluetooth starts when it is needed.** Bluetooth and WiFi share one radio, and WiFi needs power-save mode while Bluetooth is on, which made replies several times slower on a XIAO (a 10 KB photo took 2 to 20 seconds instead of half a second). So Bluetooth starts only when there is no WiFi saved, when the camera cannot reach its WiFi for 20 seconds, or when you hold BOOT for 3 seconds (`ble open`). It turns itself off again once WiFi has been up for 2 minutes with nothing connected over Bluetooth, so WiFi gets its full speed back; asking for it after that restarts the camera with it on. `ble always on` keeps it on, for Bluetooth photos and the console at any time.
+- **Bluetooth, with no network.** The [Connect page](https://deftio.github.io/pixelbrat/setup.html) (Chrome or Edge; Bluefy on iOS) shows the camera, its board, its photo and video sizes and its measured frame rates; takes photos at the photo resolution (sent in checked pieces at 30 to 45 KB/s, so 1600×1200 in about 2 seconds); runs the console; and sets WiFi. It works where WiFi does not, which on a crowded or distant 2.4 GHz network is often.
 - **Bluetooth setup window.** WiFi changes over Bluetooth are accepted only when the camera has no WiFi or cannot reach it, for 5 minutes after it starts, and for 5 minutes after you hold BOOT for 3 seconds (or type `ble open` at the USB console).
 - **Password.** `auth set <password>` at the USB console protects the web app, the API and the stream (HTTP Basic; any user name). Without a password, anyone on your network can watch.
 - **Trust.** Changing WiFi, the name, the password or the board, or rebooting, needs a trusted console: USB, Bluetooth while the setup window is open, or the web with a password set (or through the camera's own access point).
@@ -105,10 +117,12 @@ Over USB (115200 baud: `pio device monitor`), Bluetooth (the Connect page has a 
 `help` lists the commands, and `help <command>` explains one in full.
 
 When another app changes something, every open console says so, as the command that would do the same:
-`# web (192.168.1.20): cam resolution QVGA`, `# bluetooth: photo 640x480, 13 KB sent (like cam capture)`. The
+`# web (192.168.1.20): cam resolution video HD`, `# bluetooth: photo 1600x1200, 75 KB sent (like cam capture)`. The
 web app's buttons and the Connect page's buttons are a way to learn the commands. In the browser the console
 behaves like a serial terminal: whole rows of a monospace font, scrolling by lines, and it stays at the newest
-line unless you scroll back.
+line unless you scroll back. It shows what you type after the prompt. The web Terminal reconnects by itself
+after a dropout, says so, and sends what you typed meanwhile; only if no WebSocket gets through does it use HTTP,
+one command at a time.
 
 | Command | What it does |
 |---------|--------------|
@@ -120,14 +134,14 @@ line unless you scroll back.
 | `uptime` | time since boot |
 | `stats` | frame rate, throughput, dropped frames, memory, network |
 | `reboot` | restart the camera |
-| `cam` | camera: info, resolution, fps, quality, controls, capture |
+| `cam` | camera: info, resolution (video and photo), fps, quality, controls, capture |
 | `stream` | the MJPEG stream on port 81: start, stop, status, stats |
 | `record` | video to the SD card (MJPEG AVI): start, stop, status |
 | `timelapse` | photos at an interval to the SD card |
 | `motion` | motion-triggered capture: enable, threshold, area, action |
-| `fs` | files on the SD card: info, ls, stat, rm, mkdir |
-| `wifi` | WiFi: status, scan, connect, access point |
-| `ble` | Bluetooth: status and the WiFi setup window |
+| `fs` | files on the SD card: info, ls, stat, rm, mkdir, mount, format |
+| `wifi` | WiFi: status, scan, connect (or try the saved one again), forget, access point |
+| `ble` | Bluetooth: status, the WiFi setup window, always on |
 | `name` | device name: mDNS (`<name>.local`), Bluetooth and access point |
 | `config` | settings: show, save, reset |
 | `time` | device clock: show, set, NTP |
@@ -144,8 +158,8 @@ pixelbrat> motion enable
 pixelbrat> timelapse start 10000 0 3600
 ```
 
-Settings (camera controls, resolution, frame rate, motion, WiFi, name) are kept across reboots.
-A short press on BOOT saves a photo; holding it for 3 seconds opens the Bluetooth setup window.
+Settings (camera controls, both resolutions, frame rate, motion, WiFi, name) are kept across reboots.
+A short press on BOOT saves a photo at the photo resolution; holding it for 3 seconds opens the Bluetooth setup window.
 
 ## HTTP API
 
@@ -165,11 +179,14 @@ ffplay http://pixelbrat.local:81/stream                           # the stream
 | Route | |
 |-------|---|
 | `GET /api/info`, `/api/capabilities`, `/api/status`, `/api/stats` | who it is, what it can do, what it is doing, how well |
-| `GET`, `POST /api/camera` | resolution, frame rate and every control, with ranges and defaults |
+| `GET`, `POST /api/camera` | video and photo resolutions (`resolution`, `still_resolution`), frame rate and every control, with ranges and defaults |
+| `GET /api/resolutions`, `/api/framerates` | the sizes this sensor offers, and the frame rate presets |
 | `GET /capture` | a photo at the photo resolution; `?save=1` also saves it; `?still=0` returns the latest video frame instead (fast); headers carry the size, frame number and timestamp |
 | `GET /api/stream` | the stream's URL (port 81), with a token when a password is set |
 | `GET`, `POST /api/record`, `/api/timelapse`, `/api/motion` | start, stop, configure, status |
-| `GET /api/files?path=/videos`, `GET`, `DELETE /files/<path>` | the SD card |
+| `GET /api/files?path=/videos`, `GET`, `DELETE /files/<path>`, `GET /api/storage` | the SD card |
+| `GET`, `POST /api/wifi` | which network it is on, why it is not, a scan; join, try again (`{"retry": true}`), forget, the access point |
+| `GET`, `POST /api/config` | name, access point fallback, CORS, the clock, the stream |
 | `GET /api/events` | Server-Sent Events: status, record, timelapse, motion, storage, log |
 | `POST /api/cli` | any console command: `{"cmd": "help cam"}` |
 | `/ws` | the console over a WebSocket |
@@ -198,7 +215,7 @@ To make a video from a timelapse: `ffmpeg -framerate 24 -i frame_%05d.jpg -pix_f
 ## How it works
 
 One task owns the camera. It copies each frame into a small pool of shared, reference-counted slots in PSRAM, stamped with a sequence number and a timestamp.
-The stream (one task per viewer), `/capture`, the recorder, the timelapse and the motion detector all read the newest slot without copying it again, so a recording, two viewers and motion detection share one capture.
+The stream (one task per viewer), the recorder and the motion detector all read the newest slot without copying it again, so a recording, two viewers and motion detection share one capture. A photo at another size switches the sensor for a moment and takes a settled frame at that size.
 The recorder writes AVI chunks as frames arrive and fixes up the header and index when it stops; motion detection decodes each checked frame at a reduced size and compares it with a slowly adapting background.
 
 The web page is static, gzipped into flash at build time, and talks to the camera only through the public API, the event stream and the console.
@@ -209,7 +226,7 @@ The tables that describe the camera (console help, API routes, camera controls, 
 
 | Path | What is there |
 |------|---------------|
-| `src/` | The firmware: `camera` (acquisition, frame slots, controls), `stream` (port 81), `net` (WiFi, mDNS, HTTP API, events, access control), `jobs` (recording, timelapse, motion), `storage` (SD), `ble` (setup and console), `cli` (xelp console), `settings` (NVS), `device` (state, LED, button, JSON) |
+| `src/` | The firmware: `camera` (acquisition, frame slots, controls, photos), `stream` (port 81), `net` (WiFi, mDNS, HTTP API, events, access control), `jobs` (recording, timelapse, motion), `storage` (SD, format), `ble` (WiFi setup, photos and console), `cli` (xelp console), `settings` (NVS), `device` (state, LED, button, JSON) |
 | `src/core/` | Hardware-free code with host tests: JSON, AVI writer, motion detector, timelapse clock, rate meters, paths, and the tables (help, routes, controls, resolutions, boards) |
 | `web/index.html` | The page the camera serves; the app itself is `docs/js/app.js` |
 | `docs/` | The website (GitHub Pages): pages, the app, the filters, the simulated camera, vendored bitwrench and quikdown |
@@ -257,13 +274,14 @@ Working with an AI coding agent? See [AGENTS.md](AGENTS.md). For a one-page summ
 | `pixelbrat.local` does not open | Use the address from `wifi status` on the USB console; Android often lacks mDNS. Stay on the same WiFi. |
 | The Connect page cannot change WiFi | The setup window has closed: hold BOOT for 3 seconds, or type `ble open` at the USB console. |
 | The Connect page does not find the camera | Bluetooth is off while the camera is on WiFi (it slows WiFi): hold BOOT for 3 seconds, or `ble open` at the USB console. |
+| The camera keeps dropping off WiFi, or its address is unreachable | The 2.4 GHz link is weak or crowded (hotels and flats often are; your computer may be on 5 GHz and fine). Fit the antenna and move closer. `wifi status` says why it left; it rejoins by itself, and **Try again** in Settings → WiFi or `wifi connect` tries at once. Meanwhile Bluetooth (the Connect page) still takes photos and runs the console. |
 | WiFi does not connect | `wifi status` says why: the network not found (out of range, or 5 GHz only), the password, or a weak signal. Fit the antenna: on the XIAO, the small one in the box clips onto the board's U.FL connector, and without it the range is a few metres. |
 | The camera is on WiFi but the browser cannot reach it | Be on the same network. Hotel, office and guest networks often keep devices apart: use the camera's own access point, or a phone hotspot. |
 | Low frame rate | Lower the resolution or the JPEG quality, add light, move closer to the router; Diagnostics shows the measured rate and the WiFi signal. |
 | No SD card | The card must be FAT32. Cards over 32 GB come formatted exFAT, which the camera cannot read: `fs format yes` at the console (or Format card in Files) makes any card FAT32, erasing it. On the XIAO the card sits on the camera board. |
 | The picture is upside down or mirrored | Flip and Mirror in the Live view, or `cam vflip 1` / `cam hmirror 1`. |
 | Recording stops by itself | The card is full or too slow; Record shows the reason. Try a lower resolution or frame rate, or a faster card. |
-| The web console says it uses HTTP | Three web consoles are already open, or the network blocks WebSockets; commands still work one at a time. |
+| The web console says it uses HTTP | No WebSocket got through in three tries: three web consoles are already open, the link is very weak, or the network blocks WebSockets. Commands still work one at a time; reload to try the WebSocket again. |
 
 ## Contributing
 

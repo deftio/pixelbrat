@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for filing. The `info` and `status` output from the console answers most first questions,
+        Thanks for filing. The `info`, `status` and `wifi status` output from the console answers most first questions,
         so please paste it below. Security problems go to
         [SECURITY.md](https://github.com/deftio/pixelbrat/blob/main/SECURITY.md), not here.
   - type: input
@@ -36,7 +36,8 @@ body:
         - label: Motion trigger
         - label: SD card or files
         - label: Filters
-        - label: WiFi, access point or Bluetooth setup
+        - label: WiFi or the camera's own access point
+        - label: "Bluetooth (the Connect page: WiFi setup, photos, console)"
         - label: Console (USB, Bluetooth or web)
         - label: HTTP API or tools/pixelbrat.py
         - label: The website or the demo
@@ -49,7 +50,7 @@ body:
   - type: textarea
     id: status
     attributes:
-      label: Output of `info` and `status`
+      label: Output of `info`, `status` and `wifi status`
       render: text
   - type: input
     id: browser

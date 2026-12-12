@@ -65,30 +65,69 @@
         return function () { es.close(); };
       },
       // An interactive console: the WebSocket session, or one-shot POSTs if that fails.
-      console: function (onOutput) {
-        var ws = null, open = false, queue = [];
-        try {
-          ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
-          ws.onopen = function () { open = true; queue.forEach(function (l) { ws.send(l); }); queue = []; };
-          ws.onmessage = function (m) { onOutput(String(m.data)); };
+      // The console: a WebSocket (one xelp session), kept up on a weak link. It retries the
+      // opening, reconnects after a drop (saying so in the console), and spots a dead link with a
+      // heartbeat: ENQ (0x05) every 12 s, which the camera answers with ACK (0x06) and does not
+      // pass to the console. Only when the WebSocket cannot be opened at all does it fall back to
+      // HTTP, one command at a time. onState(text) gets "WebSocket", "reconnecting…" or "HTTP".
+      console: function (onOutput, onState) {
+        var self = this, ws = null, open = false, everOpen = false, queue = [], fails = 0, retryTimer = null,
+          beatTimer = null, lastHeard = 0, http = false, closed = false;
+        var state = function (s) { if (onState) onState(s); };
+        function post(line) { return self.post('/api/cli', { cmd: line }).then(function (d) { onOutput(d.output + 'pixelbrat> '); }, function (e) { onOutput('error: ' + e.message + '\npixelbrat> '); }); }
+        function useHttp() {
+          http = true; state('HTTP (one command at a time)');
+          onOutput('\x1b[2K\r# no WebSocket console on this link; using HTTP, one command at a time\npixelbrat> ');
+          // what was typed meanwhile, in order, each after its prompt
+          queue.splice(0).reduce(function (p, l) { return p.then(function () { onOutput(l); return post(l.trim()); }); }, Promise.resolve());
+        }
+        function beat() {
+          if (!open) return;
+          if (Date.now() - lastHeard > 30000) { try { ws.close(); } catch (e) { /* gone */ } return; }   // no answer for 30 s: dead
+          try { ws.send('\x05'); } catch (e) { /* closing */ }
+        }
+        function connect() {
+          retryTimer = null;
+          if (closed) return;
+          try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'); } catch (e) { ws = null; return useHttp(); }
+          var opening = setTimeout(function () { if (ws && !open) ws.close(); }, 8000);   // a handshake that hangs
+          ws.onopen = function () {
+            clearTimeout(opening);
+            open = true; fails = 0; lastHeard = Date.now(); state('WebSocket');
+            if (everOpen) onOutput('\x1b[2K\r# reconnected\n');
+            everOpen = true;
+            beatTimer = setInterval(beat, 12000);
+          };
+          ws.onmessage = function (m) {
+            lastHeard = Date.now();
+            var s = String(m.data).replace(/\x06/g, '');
+            if (s) onOutput(s);
+            // Commands typed while the link was down go out after the new session's prompt.
+            if (s && queue.length) { var l = queue.shift(); onOutput(l); ws.send(l); }
+          };
           ws.onclose = function () {
+            clearTimeout(opening); clearInterval(beatTimer);
             var was = open;
             open = false; ws = null;
-            if (!was) {   // never opened: say how this console works now, and send what was typed
-              onOutput('(no WebSocket console; using HTTP, one command at a time)\npixelbrat> ');
-              queue.splice(0).forEach(function (l) { post(l.trim()); });
-            }
+            if (closed || http) return;
+            if (was) onOutput('\x1b[2K\r# connection to the camera lost; reconnecting…\n');
+            fails++;
+            if (!everOpen && fails >= 3) return useHttp();   // never opened: this link will not carry one
+            state('reconnecting…');
+            retryTimer = setTimeout(connect, Math.min(15000, 1000 * Math.pow(2, fails - 1)));
           };
-        } catch (e) { ws = null; }
-        var self = this;
-        function post(line) { self.post('/api/cli', { cmd: line }).then(function (d) { onOutput(d.output + 'pixelbrat> '); }, function (e) { onOutput('error: ' + e.message + '\n'); }); }
+        }
+        connect();
         return {
+          // true when sent now (the page shows it after the prompt); false when it waits for the link
           send: function (line) {
-            if (ws && open) ws.send(line + '\n');
-            else if (ws && ws.readyState === 0) queue.push(line + '\n');
-            else post(line);
+            if (http) { post(line); return true; }
+            if (ws && open) { ws.send(line + '\n'); return true; }
+            queue.push(line + '\n');
+            onOutput('\x1b[2K\r# not connected: "' + line + '" goes out when the link is back\n');
+            return false;
           },
-          close: function () { if (ws) ws.close(); }
+          close: function () { closed = true; clearTimeout(retryTimer); clearInterval(beatTimer); if (ws) ws.close(); }
         };
       }
     };
@@ -1267,13 +1306,32 @@
       Promise.all([T.get('/api/config'), T.get('/api/wifi')]).then(function (r) { render(r[0], r[1]); }, fail);
     }
     function save(body, msg) { return T.post('/api/config', body).then(function () { toast(msg || 'Saved'); }, fail); }
+    // Which network the camera is on, in words: the saved one it joins, its own, or both.
+    function wifiNow(w) {
+      var t;
+      if (w.connected) t = 'Joined "' + w.ssid + '", its saved network, at ' + w.ip + '. It rejoins it at every start.';
+      else if (w.saved) t = 'Not on "' + w.ssid + '"' + (w.last_error ? ': ' + w.last_error : '') + '. ' +
+        (w.retry_paused ? 'Retries are paused while someone is on its own network (each try would drop them).' : 'It tries again with the saved password every ' + (w.retry_s || 30) + ' s.');
+      else t = 'No network saved.';
+      if (w.ap.active) t += ' It is also serving its own network, "' + w.ap.ssid + '", at http://' + w.ap.ip + '/' + (w.ap.clients ? ' (' + w.ap.clients + ' connected)' : '') +
+        (w.ap.forced ? ', kept on by request.' : w.connected ? ', until nobody is on it.' : '.');
+      else if (!w.connected) t += w.ap_fallback ? ' Its own network starts if the saved one stays out of reach.' : ' Its own network is off (fallback off).';
+      return t;
+    }
     function wifiRender(w) {
       put('pb_wifi', [
+        note(wifiNow(w), w.connected ? '' : 'warn'),
+        w.saved && !w.connected ? { t: 'div', a: { class: 'pb_row' }, c: [
+          btn('Try "' + w.ssid + '" again', function () {
+            if (w.ap.active && w.ap.clients && !confirm('The camera switches channels to look for "' + w.ssid + '": if you are on its own network, this page may lose it for a few seconds. Go ahead?')) return;
+            T.post('/api/wifi', { retry: true }).then(function () { toast('Trying "' + w.ssid + '" with its saved password…'); setTimeout(function () { T.get('/api/wifi').then(wifiRender); }, 8000); }, fail);
+          }, 'primary'),
+          { t: 'span', a: { class: 'pb_muted' }, c: 'uses the saved password · console: wifi connect' }] } : null,
         { t: 'div', a: { class: 'pb_stats' }, c: [
           stat('Network', 'pb_w_ssid', w.ssid || '–', w.state), stat('Address', 'pb_w_ip', w.ip || '–', w.hostname),
           stat('Signal', 'pb_w_rssi', w.connected ? w.rssi + ' dBm' : '–', w.connected ? 'channel ' + w.channel : ''),
           stat('Access point', 'pb_w_ap', w.ap.active ? 'on' : 'off', w.ap.active ? w.ap.ssid + ' · ' + w.ap.ip : w.ap_fallback ? 'starts if WiFi fails' : 'fallback off')] },
-        { t: 'h4', c: 'Join a network' },
+        { t: 'h4', c: w.saved ? 'Join a different network' : 'Join a network' },
         { t: 'p', a: { class: 'pb_muted' }, c: 'Changing WiFi from the web needs a password set on the camera (auth set, over USB), or a connection through the camera\'s own access point. Bluetooth setup works too.' },
         { t: 'div', a: { class: 'pb_row' }, c: [
           field('Network', input('pb_w_new', '', { list: 'pb_w_list', placeholder: 'SSID', autocomplete: 'off' })),
@@ -1283,7 +1341,7 @@
         { t: 'div', a: { class: 'pb_row' }, c: [
           btn('Join', function () {
             T.post('/api/wifi', { ssid: val('pb_w_new'), password: val('pb_w_pass') }).then(function () { toast('Joining ' + val('pb_w_new') + '…'); }, fail);
-          }, 'primary'),
+          }, w.saved && !w.connected ? '' : 'primary'),
           btn(w.scanning ? 'Scanning…' : 'Scan', function () { T.get('/api/wifi?scan=1').then(function () { setTimeout(function () { T.get('/api/wifi').then(wifiRender); }, 3500); toast('Scanning…'); }, fail); }),
           (w.networks || []).length ? { t: 'span', a: { class: 'pb_muted' }, c: w.networks.length + ' networks seen' } : null
         ] }
@@ -1347,11 +1405,12 @@
     function out(s) { termOut(s); }
     function send(line) {
       if (term) term.follow();
-      out(line + '\n');
       if (line.trim()) { hist.push(line); if (hist.length > 100) hist.shift(); }
       hpos = -1;
       if (line.trim() === 'clear') { term.clear(); out('pixelbrat> '); return; }
-      S.con.send(line);
+      // Shown after the prompt, as a terminal shows what you type (the reply comes later); a
+      // command waiting for the link is shown when it goes out.
+      if (S.con.send(line) !== false) out(line + '\n');
     }
     function key(e) {
       if (term && term.pageKeys(e)) return;
@@ -1363,7 +1422,7 @@
       term = PixelbratTerm.create(bw.el('pb_term'), { fit: 0.58, minRows: 10, maxRows: 40 });
       term.write(S.termText || '');
       termSink = function (s) { term.write(s); S.termText = term.text(); };
-      if (!S.con) S.con = T.console(termOut);
+      if (!S.con) S.con = T.console(termOut, function (st) { S.conState = st; bw.patch('pb_term_state', st); });
       var i = bw.el('pb_term_in');
       if (i) i.focus();
     }
@@ -1377,7 +1436,7 @@
           btn('Send', function () { var i = bw.el('pb_term_in'); send(i.value); i.value = ''; i.focus(); }, 'primary')
         ] },
         { t: 'div', a: { class: 'pb_row', style: 'margin-top:8px' }, c: quick.map(function (q) { return btn(q, function () { send(q); }, 'sm'); }) }
-      ], { aside: { t: 'span', a: { class: 'pb_muted' }, c: T.simulated ? 'simulated' : 'xelp over WebSocket' } }),
+      ], { aside: { t: 'span', a: { class: 'pb_muted', id: 'pb_term_state' }, c: T.simulated ? 'simulated' : S.conState || 'connecting…' } }),
       { t: 'p', a: { class: 'pb_muted' }, c: 'The same console is on USB serial (115200) and Bluetooth (Nordic UART). Commands that change WiFi, the name, the password or the board need trust on the web: see help auth.' }
     ] };
   }

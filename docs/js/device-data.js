@@ -62,7 +62,7 @@
     },
     {
      "topic": "cam",
-     "summary": "camera: info, resolution, fps, quality, controls, capture",
+     "summary": "camera: info, resolution (video and photo), fps, quality, controls, capture",
      "usage": "cam info | status | resolutions | formats | controls\ncam resolution [video | photo] [list | <w> <h> | <name>]\ncam fps [list | <n> | 0]\ncam quality [1-100]\ncam <control> [value]\ncam capture [save]\ncam reset",
      "details": "Changes apply at once and are saved (see config). Controls depend on the sensor: `cam controls`\nlists the ones this camera has, with ranges, defaults and current values.",
      "example": "cam resolution video HD\ncam resolution photo UXGA\ncam quality 80\ncam exposure_auto off"
@@ -174,7 +174,7 @@
     },
     {
      "topic": "fs",
-     "summary": "files on the SD card: info, ls, stat, rm, mkdir",
+     "summary": "files on the SD card: info, ls, stat, rm, mkdir, mount, format",
      "usage": "fs info\nfs ls [dir]\nfs stat <path>\nfs rm <path>\nfs mkdir <dir>\nfs mount | unmount\nfs format yes",
      "details": "Paths are absolute, like /videos/20261212-120000.avi. rm removes a file or an empty directory.",
      "example": "fs ls /timelapse"
@@ -195,14 +195,14 @@
     },
     {
      "topic": "wifi",
-     "summary": "WiFi: status, scan, connect, access point",
-     "usage": "wifi status\nwifi scan\nwifi connect <ssid> [password]\nwifi forget\nwifi ap [on | off]\nwifi ap password <8-63 chars>\nwifi fallback on | off",
-     "details": "Quote names with spaces: wifi connect \"My Network\" \"my password\". With fallback on (default) the\ncamera starts its own access point when no network is saved or the saved one cannot be reached.\nChanging WiFi needs trust (see help auth).",
+     "summary": "WiFi: status, scan, connect (or try the saved one again), forget, access point",
+     "usage": "wifi status\nwifi scan\nwifi connect <ssid> [password]\nwifi connect\nwifi forget\nwifi ap [on | off]\nwifi ap password <8-63 chars>\nwifi fallback on | off",
+     "details": "Quote names with spaces: wifi connect \"My Network\" \"my password\". The network and password are\nsaved: the camera joins it at every start and tries again every 30 s while it is out of reach\n(not while someone is on its access point: that would drop them). wifi connect on its own tries\nthe saved network now. With fallback on (default) the camera also serves its own network, the\naccess point, when none is saved or the saved one cannot be reached for 20 s; it closes it once\nit is back on its WiFi with nobody connected.\nChanging WiFi needs trust (see help auth).",
      "example": "wifi connect \"My Network\" \"secret\"\nwifi ap on"
     },
     {
      "topic": "ble",
-     "summary": "Bluetooth: on or off, the WiFi setup window, always on",
+     "summary": "Bluetooth: status, the WiFi setup window, always on",
      "usage": "ble status\nble open | close\nble always on | off",
      "details": "Bluetooth carries WiFi setup, photos and a console, under the device name (see name).\nIt slows WiFi while it is on (the radio has to share), so by default it starts only when needed:\nno WiFi saved, WiFi out of reach for 20 seconds, `ble open` or a long press on BOOT. It turns\nitself off again once WiFi has been up for 2 minutes with nothing connected over Bluetooth; asking\nfor it after that restarts the camera with it on. `ble always on` keeps it on from boot, for photos\nand the console over Bluetooth at any time.\nWiFi credentials are accepted over Bluetooth only while the setup window is open: no WiFi saved,\nWiFi down, 5 minutes after boot, or 5 minutes after `ble open` / a long press on BOOT.",
      "example": ""
@@ -385,14 +385,14 @@
     {
      "method": "GET",
      "path": "/api/wifi",
-     "summary": "WiFi status and the last scan",
+     "summary": "WiFi status (the saved network, the access point) and the last scan",
      "params": "query: scan=1 starts a new scan"
     },
     {
      "method": "POST",
      "path": "/api/wifi",
      "summary": "join a network or change the access point (needs trust)",
-     "params": "JSON: {\"ssid\": \"...\", \"password\": \"...\"} | {\"ap\": true | false} | {\"forget\": true}"
+     "params": "JSON: {\"ssid\": \"...\", \"password\": \"...\"} | {\"retry\": true} (the saved network, now) | {\"ap\": true | false} | {\"forget\": true}"
     },
     {
      "method": "GET",

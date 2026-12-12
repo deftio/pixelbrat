@@ -173,3 +173,54 @@ test('two resolutions: video and photo, in the firmware, the mock, the simulator
   assert.match(help.usage, /cam resolution video/);
   assert.match(help.usage, /cam resolution photo/);
 });
+
+test('no web route hides a later one (ESPAsyncWebServer matches "/x" as a prefix of "/x/...", first added wins)', () => {
+  const src = read('src/net.cpp');
+  const routes = [...src.matchAll(/server\.on\(\s*"([^"]+)"\s*,\s*(HTTP_\w+)/g)].map(m => ({ path: m[1], method: m[2], at: m.index }));
+  assert.ok(routes.length > 20, 'found the routes');
+  const same = (a, b) => a === b || a === 'HTTP_ANY' || b === 'HTTP_ANY';
+  const hides = (early, late) => early.endsWith('*') ? late.startsWith(early.slice(0, -1)) : late.startsWith(early + '/');
+  for (let i = 0; i < routes.length; i++)
+    for (let j = i + 1; j < routes.length; j++)
+      if (same(routes[i].method, routes[j].method) && hides(routes[i].path, routes[j].path))
+        assert.fail(`${routes[i].method} ${routes[i].path} is added before ${routes[j].path} and would answer it`);
+});
+
+test('rejoin the saved network: console, API, Bluetooth, the app and the Connect page', () => {
+  assert.match(read('src/cli.cpp'), /is\(sub, "connect"\) && argc == 2[\s\S]{0,80}netRetry\(\)/, 'wifi connect on its own');
+  assert.match(read('src/net.cpp'), /getBool\("retry", b\)[\s\S]{0,80}netRetry\(\)/, 'POST /api/wifi {"retry": true}');
+  assert.match(read('src/ble.cpp'), /v == "retry"/, 'Bluetooth command retry');
+  assert.ok(read('docs/js/setup.js').includes("write('cmd', 'retry')"), 'Connect page');
+  assert.ok(read('docs/js/app.js').includes("{ retry: true }"), 'the app');
+  assert.ok(read('docs/reference.html').includes('<code>retry</code>'), 'reference');
+  for (const k of ['saved', 'retry_s', 'retry_paused']) {
+    assert.ok(read('src/net.cpp').includes(`"${k}"`), 'firmware ' + k);
+    for (const f of ['tools/mock_device.js', 'docs/js/sim.js']) assert.ok(read(f).includes(k + ':'), f + ' ' + k);
+  }
+});
+
+test('the mock serves every web file the firmware embeds', () => {
+  const embedded = [...read('tools/embed_web.py').matchAll(/\("docs\/[^"]+", "([^"]+)"\)/g)].map(m => '/' + m[1]);
+  assert.ok(embedded.includes('/js/term.js'));
+  const mock = read('tools/mock_device.js');
+  for (const p of embedded) assert.ok(mock.includes(`'${p}':`), 'mock_device.js does not serve ' + p);
+});
+
+test('web console heartbeat: the page sends ENQ, the camera answers ACK and keeps it out of the console', () => {
+  const net = read('src/net.cpp'), app = read('docs/js/app.js');
+  assert.match(net, /len == 1 && data\[0\] == 0x05\) c->text\("\\x06"\)/);
+  assert.ok(app.includes("ws.send('\\x05')"), 'page sends ENQ');
+  assert.ok(app.includes(".replace(/\\x06/g, '')"), 'page drops ACK from the output');
+});
+
+test("the README's command table says what the console's help says", () => {
+  const readme = read('README.md');
+  const rows = [...readme.matchAll(/^\| `([a-z]+)` \| (.+) \|$/gm)];
+  assert.ok(rows.length >= 20, 'found the table');
+  const top = D.help.filter(h => !h.topic.includes(' '));
+  for (const h of top) {
+    const row = rows.find(r => r[1] === h.topic);
+    assert.ok(row, 'README lists ' + h.topic);
+    assert.equal(row[2].replace(/`/g, ''), h.summary.replace(/`/g, ''), 'README row for ' + h.topic);
+  }
+});

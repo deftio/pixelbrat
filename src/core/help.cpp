@@ -25,7 +25,7 @@ const HelpEntry HELP[] = {
      ""},
     {"reboot", "restart the camera", "reboot", "Over Bluetooth and the web console this needs trust (see help auth).", ""},
 
-    {"cam", "camera: info, resolution, fps, quality, controls, capture",
+    {"cam", "camera: info, resolution (video and photo), fps, quality, controls, capture",
      "cam info | status | resolutions | formats | controls\n"
      "cam resolution [video | photo] [list | <w> <h> | <name>]\n"
      "cam fps [list | <n> | 0]\n"
@@ -90,7 +90,7 @@ const HelpEntry HELP[] = {
      "photo (save a JPEG), clip (record a short video). Photo and clip need an SD card.",
      "motion threshold 25\nmotion area 2\nmotion action photo\nmotion enable"},
 
-    {"fs", "files on the SD card: info, ls, stat, rm, mkdir", "fs info\nfs ls [dir]\nfs stat <path>\nfs rm <path>\nfs mkdir <dir>\nfs mount | unmount\nfs format yes",
+    {"fs", "files on the SD card: info, ls, stat, rm, mkdir, mount, format", "fs info\nfs ls [dir]\nfs stat <path>\nfs rm <path>\nfs mkdir <dir>\nfs mount | unmount\nfs format yes",
      "Paths are absolute, like /videos/20261212-120000.avi. rm removes a file or an empty directory.", "fs ls /timelapse"},
     {"fs info", "card present, mounted, type, capacity, used, free", "fs info", "", ""},
     {"fs format", "erase the card and make it FAT32 (needs trust)", "fs format yes",
@@ -99,13 +99,17 @@ const HelpEntry HELP[] = {
      "large card takes up to a minute, and fs info shows when it is done. Over the web it needs trust\n"
      "(see help auth).", "fs format yes"},
 
-    {"wifi", "WiFi: status, scan, connect, access point", "wifi status\nwifi scan\nwifi connect <ssid> [password]\nwifi forget\n"
+    {"wifi", "WiFi: status, scan, connect (or try the saved one again), forget, access point", "wifi status\nwifi scan\nwifi connect <ssid> [password]\nwifi connect\nwifi forget\n"
      "wifi ap [on | off]\nwifi ap password <8-63 chars>\nwifi fallback on | off",
-     "Quote names with spaces: wifi connect \"My Network\" \"my password\". With fallback on (default) the\n"
-     "camera starts its own access point when no network is saved or the saved one cannot be reached.\n"
+     "Quote names with spaces: wifi connect \"My Network\" \"my password\". The network and password are\n"
+     "saved: the camera joins it at every start and tries again every 30 s while it is out of reach\n"
+     "(not while someone is on its access point: that would drop them). wifi connect on its own tries\n"
+     "the saved network now. With fallback on (default) the camera also serves its own network, the\n"
+     "access point, when none is saved or the saved one cannot be reached for 20 s; it closes it once\n"
+     "it is back on its WiFi with nobody connected.\n"
      "Changing WiFi needs trust (see help auth).",
      "wifi connect \"My Network\" \"secret\"\nwifi ap on"},
-    {"ble", "Bluetooth: on or off, the WiFi setup window, always on", "ble status\nble open | close\nble always on | off",
+    {"ble", "Bluetooth: status, the WiFi setup window, always on", "ble status\nble open | close\nble always on | off",
      "Bluetooth carries WiFi setup, photos and a console, under the device name (see name).\n"
      "It slows WiFi while it is on (the radio has to share), so by default it starts only when needed:\n"
      "no WiFi saved, WiFi out of reach for 20 seconds, `ble open` or a long press on BOOT. It turns\n"

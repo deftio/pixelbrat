@@ -32,9 +32,9 @@ const Route ROUTES[] = {
     {"POST", "/api/motion", "configure motion detection",
      "JSON: {\"enabled\": true, \"threshold\": 25, \"area\": 2.0, \"cooldown_s\": 10, \"interval_ms\": 250, "
      "\"action\": \"event\" | \"photo\" | \"clip\", \"clip_s\": 10, \"roi\": [x, y, w, h] | null}"},
-    {"GET", "/api/wifi", "WiFi status and the last scan", "query: scan=1 starts a new scan"},
+    {"GET", "/api/wifi", "WiFi status (the saved network, the access point) and the last scan", "query: scan=1 starts a new scan"},
     {"POST", "/api/wifi", "join a network or change the access point (needs trust)",
-     "JSON: {\"ssid\": \"...\", \"password\": \"...\"} | {\"ap\": true | false} | {\"forget\": true}"},
+     "JSON: {\"ssid\": \"...\", \"password\": \"...\"} | {\"retry\": true} (the saved network, now) | {\"ap\": true | false} | {\"forget\": true}"},
     {"GET", "/api/config", "device configuration (never secrets)", ""},
     {"POST", "/api/config", "update configuration",
      "JSON: {\"name\": \"...\", \"ap_fallback\": true, \"cors\": false, \"ntp\": false, \"save\": true}"},

@@ -80,7 +80,7 @@
     <section class="ps_card" aria-labelledby="su-photo-h">
       <div class="ps_card_head"><h2 id="su-photo-h">Photo over Bluetooth</h2></div>
       <div class="ps_card_body">
-        <p>A fresh picture at the camera's current resolution, straight to this page: no WiFi needed. About 50 KB/s, so a VGA photo takes a second.</p>
+        <p>A fresh picture at the camera's photo resolution (1600×1200 unless changed), straight to this page: no WiFi needed. 30 to 45 KB/s, so a full-size photo takes about 2 seconds. To change the size, type <code>cam resolution photo SVGA</code> (or another size from <code>cam resolution list</code>) in the console below.</p>
         <div class="ps_actions"><button id="su-snap" type="button" class="ps_btn ps_btn_primary" disabled>Take a photo</button>
           <a id="su-photo-dl" class="ps_btn ps_btn_dark" hidden>Download</a></div>
         <div id="su-photo-auth" class="ps_field" hidden><label for="su-photo-pass"><span>This camera has a web password; photos need it too</span></label>
@@ -100,6 +100,7 @@
         <label class="ps_field" for="su-pass"><span>Password</span><input id="su-pass" type="password" placeholder="leave empty for an open network" class="ps_input" autocomplete="off" spellcheck="false"></label>
         <div class="ps_actions">
           <button id="su-save" type="button" class="ps_btn ps_btn_primary">Save and connect</button>
+          <button id="su-retry" type="button" class="ps_btn ps_btn_dark" hidden>Try saved WiFi again</button>
           <button id="su-forget" type="button" class="ps_btn ps_btn_dark">Forget saved WiFi</button>
         </div>
         <p id="su-window" class="ps_small ps_muted"></p>
@@ -138,8 +139,12 @@
       <p>Connect USB and open a serial terminal at 115200 baud (<code>pio device monitor</code>, or any terminal), then:</p>
       <pre>wifi connect "MyNetwork" "my password"
 wifi status</pre>
-      <h3>The camera's own access point</h3>
-      <p>With no WiFi saved, or when it cannot reach its network for 20 seconds, the camera starts an access point named <code>pixelbrat-xxxxxx</code> (or its name). Its password is made up on first boot and shown by <code>wifi status</code> on the USB console. Join it and open <code>http://192.168.4.1/</code>; Settings → WiFi then works without a password, since you are on the camera's own network.</p>
+      <h3>Which network is the camera on?</h3>
+      <p>The camera is on one of two networks, sometimes both:</p>
+      <ul>
+        <li><b>Your WiFi (it joins it).</b> The network and password you give it are saved. It joins at every start, and while the network is out of reach it tries again every 30 seconds with the saved password. Open <code>http://pixelbrat.local/</code> or the address it reports. To try at once: <b>Try saved WiFi again</b> above, <code>wifi connect</code> with nothing after it, or the same button in the app's Settings.</li>
+        <li><b>Its own network (it serves it).</b> With no WiFi saved, or when the saved one has been out of reach for 20 seconds, the camera starts an access point named <code>pixelbrat-xxxxxx</code> (its name). Its password is made up on first boot and shown by <code>wifi status</code> on the USB console. Join it and open <code>http://192.168.4.1/</code>; Settings → WiFi then works without a password. While someone is on it, the camera stops retrying your WiFi, since each try would drop them. It closes it once it is back on your WiFi with nobody connected; <code>wifi ap on</code> keeps it on.</li>
+      </ul>
       <h3>Then</h3>
       <p>Open <code>http://pixelbrat.local/</code> (or the address it reports) on the same network. To keep others on your network out, set a password at the USB console: <code>auth set &lt;password&gt;</code>.</p>
     </div>

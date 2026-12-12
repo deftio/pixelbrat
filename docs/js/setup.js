@@ -36,6 +36,7 @@
     $('su-scan').addEventListener('click', scan);
     $('su-save').addEventListener('click', save);
     $('su-forget').addEventListener('click', forget);
+  $('su-retry').addEventListener('click', retry);
     $('su-snap').addEventListener('click', snap);
     term = PixelbratTerm.create($('su-console'), { rows: 16 });
     $('su-console').addEventListener('click', function () { if (!String(window.getSelection())) $('su-con-in').focus(); });
@@ -71,12 +72,15 @@
     var bt = on ? dev.name + (s ? ' · firmware ' + s.fw : '') : 'not connected';
     var wifi = '–', app = '–';
     if (on && s) {
-      if (s.state === 'connected') wifi = 'on "' + s.ssid + '"' + (s.rssi ? ' (' + s.rssi + ' dBm' + (s.rssi < -80 ? ', weak' : '') + ')' : '');
-      else if (s.ssid) wifi = 'not on "' + s.ssid + '" yet' + (s.why ? ': ' + s.why : '');
-      else wifi = 'no network saved: choose one below';
-      if (s.ap) wifi += '. Its own network is on: join ' + dev.name + ', then open http://192.168.4.1/';
+      wifi = wifiText(s, dev.name);
       if (s.state === 'connected' && s.ip) app = { t: 'a', a: { href: 'http://' + s.ip + '/', target: '_blank', rel: 'noopener' }, c: 'http://' + s.ip + '/ ↗' };
+      else if (s.ap) app = ['on its own network: join ', { t: 'code', c: dev.name }, ', then open ', { t: 'code', c: 'http://192.168.4.1/' }];
       else app = 'once the camera is on your WiFi';
+    }
+    var retry = $('su-retry');
+    if (retry) {
+      retry.hidden = !(on && s && s.ssid && s.state !== 'connected');
+      retry.textContent = s && s.ssid ? 'Try "' + s.ssid + '" again' : 'Try saved WiFi again';
     }
     if (on) bw.mount('#su-facts', [fact('Bluetooth', bt), fact('Camera', cameraText(s)), fact('Frame rate', rateText(s)), fact('WiFi', wifi), fact('Camera app', app)]);
     else bw.clear('#su-facts');
@@ -93,6 +97,16 @@
   }
 
   // What the camera says it is. Older firmware sends only the sensor name.
+  // Which network the camera is on: the saved one it joins (station), its own (access point), or both.
+  function wifiText(s, apName) {
+    var t;
+    if (s.state === 'connected') t = 'joined "' + s.ssid + '", its saved network' + (s.rssi ? ' (' + s.rssi + ' dBm' + (s.rssi < -80 ? ', weak' : '') + ')' : '');
+    else if (s.ssid) t = 'not on "' + s.ssid + '"' + (s.why ? ': ' + s.why : '') + '. It keeps trying with the saved password every 30 s (not while someone is on its own network)';
+    else t = 'no network saved: choose one below';
+    if (s.ap) t += '. It also serves its own network, ' + apName + ', at http://192.168.4.1/' + (s.state === 'connected' ? ' (closing it soon, as it is back on WiFi)' : '');
+    return t;
+  }
+
   function cameraText(s) {
     if (!s) return '–';
     if (!s.camera || s.camera === 'none') return 'no camera found' + (s.board ? ' on ' + s.board : '');
@@ -224,6 +238,18 @@
       $('su-pass').value = '';
       say('Sent. Waiting for the camera to join "' + ssid + '"…');
     } catch (e) { say('Write failed: ' + e.message + '. Is the setup window still open? Hold BOOT on the camera for 3 seconds.'); }
+  }
+
+  // Rejoin the saved network now, with its saved password (the camera also tries every 30 s).
+  async function retry() {
+    if (!(await canChange())) return;
+    var ssid = last && last.ssid;
+    if (!ssid) return say('No WiFi is saved: choose a network and Save and connect.');
+    try {
+      await write('cmd', 'retry');
+      act('Try "' + ssid + '" again', 'wifi connect');
+      say('Trying "' + ssid + '" again with its saved password…');
+    } catch (e) { say('Write failed: ' + e.message); }
   }
 
   async function forget() {

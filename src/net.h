@@ -21,6 +21,8 @@ const char* netLastError();     // why the last attempt to join failed, in words
 int netLastErrorCode();
 void netConnect(const String& ssid, const String& pass);   // saves and connects
 void netForget();
+bool netRetry();         // try the saved network again now; false when none is saved
+bool netRetryPaused();   // not on the saved network, and not retrying while someone uses the access point
 void netPowerSave(bool on);     // WiFi modem sleep: needed while Bluetooth runs, slower replies
 void netSetAp(bool on);         // force the access point on, or back to automatic
 bool netApForced();

@@ -113,8 +113,8 @@ es.addEventListener('motion', e => { const m = JSON.parse(e.data); if (m.trigger
 <tr><td><span class="ps_method ps_m_POST">POST</span></td><td><code>/api/timelapse</code></td><td>configure, start or stop a timelapse<br><small class=ps_muted>JSON: {&quot;action&quot;: &quot;start&quot; | &quot;stop&quot;, &quot;interval_ms&quot;: 5000, &quot;count&quot;: 0, &quot;duration_s&quot;: 0}</small></td></tr>
 <tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/motion</code></td><td>motion detection settings and state</td></tr>
 <tr><td><span class="ps_method ps_m_POST">POST</span></td><td><code>/api/motion</code></td><td>configure motion detection<br><small class=ps_muted>JSON: {&quot;enabled&quot;: true, &quot;threshold&quot;: 25, &quot;area&quot;: 2.0, &quot;cooldown_s&quot;: 10, &quot;interval_ms&quot;: 250, &quot;action&quot;: &quot;event&quot; | &quot;photo&quot; | &quot;clip&quot;, &quot;clip_s&quot;: 10, &quot;roi&quot;: [x, y, w, h] | null}</small></td></tr>
-<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/wifi</code></td><td>WiFi status and the last scan<br><small class=ps_muted>query: scan=1 starts a new scan</small></td></tr>
-<tr><td><span class="ps_method ps_m_POST">POST</span></td><td><code>/api/wifi</code></td><td>join a network or change the access point (needs trust)<br><small class=ps_muted>JSON: {&quot;ssid&quot;: &quot;...&quot;, &quot;password&quot;: &quot;...&quot;} | {&quot;ap&quot;: true | false} | {&quot;forget&quot;: true}</small></td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/wifi</code></td><td>WiFi status (the saved network, the access point) and the last scan<br><small class=ps_muted>query: scan=1 starts a new scan</small></td></tr>
+<tr><td><span class="ps_method ps_m_POST">POST</span></td><td><code>/api/wifi</code></td><td>join a network or change the access point (needs trust)<br><small class=ps_muted>JSON: {&quot;ssid&quot;: &quot;...&quot;, &quot;password&quot;: &quot;...&quot;} | {&quot;retry&quot;: true} (the saved network, now) | {&quot;ap&quot;: true | false} | {&quot;forget&quot;: true}</small></td></tr>
 <tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/config</code></td><td>device configuration (never secrets)</td></tr>
 <tr><td><span class="ps_method ps_m_POST">POST</span></td><td><code>/api/config</code></td><td>update configuration<br><small class=ps_muted>JSON: {&quot;name&quot;: &quot;...&quot;, &quot;ap_fallback&quot;: true, &quot;cors&quot;: false, &quot;ntp&quot;: false, &quot;save&quot;: true}</small></td></tr>
 <tr><td><span class="ps_method ps_m_POST">POST</span></td><td><code>/api/time</code></td><td>set the device clock<br><small class=ps_muted>JSON: {&quot;epoch_ms&quot;: 1765540800000}</small></td></tr>
@@ -157,7 +157,7 @@ network throughput and recording.</p>
 <h3 id="cmd-reboot"><code>reboot</code>: restart the camera</h3>
 <pre>reboot</pre>
 <p>Over Bluetooth and the web console this needs trust (see help auth).</p>
-<h3 id="cmd-cam"><code>cam</code>: camera: info, resolution, fps, quality, controls, capture</h3>
+<h3 id="cmd-cam"><code>cam</code>: camera: info, resolution (video and photo), fps, quality, controls, capture</h3>
 <pre>cam info | status | resolutions | formats | controls
 cam resolution [video | photo] [list | &lt;w&gt; &lt;h&gt; | &lt;name&gt;]
 cam fps [list | &lt;n&gt; | 0]
@@ -210,7 +210,7 @@ photo (save a JPEG), clip (record a short video). Photo and clip need an SD card
 motion area 2
 motion action photo
 motion enable</pre>
-<h3 id="cmd-fs"><code>fs</code>: files on the SD card: info, ls, stat, rm, mkdir</h3>
+<h3 id="cmd-fs"><code>fs</code>: files on the SD card: info, ls, stat, rm, mkdir, mount, format</h3>
 <pre>fs info
 fs ls [dir]
 fs stat &lt;path&gt;
@@ -221,20 +221,25 @@ fs format yes</pre>
 <p>Paths are absolute, like /videos/20261212-120000.avi. rm removes a file or an empty directory.</p>
 <p class="ps_small ps_muted">Example</p><pre>fs ls /timelapse</pre>
 <ul><li><code>fs info</code>: card present, mounted, type, capacity, used, free</li><li><code>fs format</code>: erase the card and make it FAT32 (needs trust)</li></ul>
-<h3 id="cmd-wifi"><code>wifi</code>: WiFi: status, scan, connect, access point</h3>
+<h3 id="cmd-wifi"><code>wifi</code>: WiFi: status, scan, connect (or try the saved one again), forget, access point</h3>
 <pre>wifi status
 wifi scan
 wifi connect &lt;ssid&gt; [password]
+wifi connect
 wifi forget
 wifi ap [on | off]
 wifi ap password &lt;8-63 chars&gt;
 wifi fallback on | off</pre>
-<p>Quote names with spaces: wifi connect &quot;My Network&quot; &quot;my password&quot;. With fallback on (default) the
-camera starts its own access point when no network is saved or the saved one cannot be reached.
+<p>Quote names with spaces: wifi connect &quot;My Network&quot; &quot;my password&quot;. The network and password are
+saved: the camera joins it at every start and tries again every 30 s while it is out of reach
+(not while someone is on its access point: that would drop them). wifi connect on its own tries
+the saved network now. With fallback on (default) the camera also serves its own network, the
+access point, when none is saved or the saved one cannot be reached for 20 s; it closes it once
+it is back on its WiFi with nobody connected.
 Changing WiFi needs trust (see help auth).</p>
 <p class="ps_small ps_muted">Example</p><pre>wifi connect &quot;My Network&quot; &quot;secret&quot;
 wifi ap on</pre>
-<h3 id="cmd-ble"><code>ble</code>: Bluetooth: on or off, the WiFi setup window, always on</h3>
+<h3 id="cmd-ble"><code>ble</code>: Bluetooth: status, the WiFi setup window, always on</h3>
 <pre>ble status
 ble open | close
 ble always on | off</pre>
@@ -379,7 +384,7 @@ board &lt;name&gt;</pre>
         <tr><td><code>b7e10001-3c4d-4e8a-9f21-7069786c6272</code></td><td>service</td><td>WiFi provisioning</td></tr>
         <tr><td><code>b7e10002-3c4d-4e8a-9f21-7069786c6272</code></td><td>SSID</td><td>write</td></tr>
         <tr><td><code>b7e10003-3c4d-4e8a-9f21-7069786c6272</code></td><td>password</td><td>write only; never readable</td></tr>
-        <tr><td><code>b7e10004-3c4d-4e8a-9f21-7069786c6272</code></td><td>command</td><td>write <code>connect</code>, <code>forget</code>, <code>scan</code>, <code>restart</code>, <code>always on</code> or <code>always off</code>. Every write here needs the setup window.</td></tr>
+        <tr><td><code>b7e10004-3c4d-4e8a-9f21-7069786c6272</code></td><td>command</td><td>write <code>connect</code> (the SSID and password just written), <code>retry</code> (the saved network, now), <code>forget</code>, <code>scan</code>, <code>restart</code>, <code>always on</code> or <code>always off</code>. Every write here needs the setup window.</td></tr>
         <tr><td><code>b7e10005-3c4d-4e8a-9f21-7069786c6272</code></td><td>status</td><td>read and notify: <code>{"name","fw","state","ssid","ip","host","ap","rssi","camera","always","setup"}</code>, plus <code>"why"</code> (why the last WiFi attempt failed, in words), <code>"scanning"</code> while scanning and <code>"refused"</code> after a write outside the setup window. The camera details: <code>"board"</code>, <code>"res"</code> (the photo size, e.g. <code>"UXGA 1600x1200"</code>), <code>"video"</code> (the video size), <code>"max"</code> (the largest the sensor offers), <code>"fps"</code> (measured; about 2 while <code>"idle"</code>, when nobody watches), <code>"target"</code>, <code>"viewers"</code> and <code>"sent"</code> (frames per second the WiFi stream sends); they are left out if the value would pass 512 bytes. A notification comes only on a change and can be cut to the MTU: read the value for the whole of it, and read it again every few seconds for current rates.</td></tr>
         <tr><td><code>b7e10006-3c4d-4e8a-9f21-7069786c6272</code></td><td>networks</td><td>read: <code>[[ssid, rssi, secure], …]</code> after a scan</td></tr>
       </tbody>
@@ -394,7 +399,7 @@ board &lt;name&gt;</pre>
         <tr><td><code>b7e1000a-3c4d-4e8a-9f21-7069786c6272</code></td><td>data</td><td>notify: a 4-byte little-endian offset, then up to MTU − 7 bytes of the JPEG. Pieces may arrive before the <code>sending</code> info: keep them. Ask with <code>resend</code> for any range that never came, then check the CRC.</td></tr>
       </tbody>
     </table>
-    <p class="ps_small ps_muted">About 50 KB/s with a 512-byte MTU (Chrome on macOS): a 640×480 photo takes about a second. Without a web password anyone in Bluetooth range can take a photo, as anyone on your network can over WiFi.</p>
+    <p class="ps_small ps_muted">30 to 45 KB/s with a 512-byte MTU (Chrome on macOS, a XIAO): a 1600×1200 photo (about 75 KB) takes about 2 seconds. Photos come at the photo resolution (<code>cam resolution photo</code>). Without a web password anyone in Bluetooth range can take a photo, as anyone on your network can over WiFi.</p>
     <h3>Console</h3>
     <table>
       <thead><tr><th>UUID</th><th>Characteristic</th><th>Use</th></tr></thead>

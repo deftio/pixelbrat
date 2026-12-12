@@ -105,6 +105,20 @@ void netConnect(const String& ssid, const String& pass) {
   bleNotifyStatus();
 }
 
+bool netRetry() {
+  if (!settings.ssid.length()) return false;
+  deviceLog("trying \"%s\" again (saved password)", settings.ssid.c_str());
+  wasConnected = false;
+  lastReason = 0;
+  staBegin();
+  bleNotifyStatus();
+  return true;
+}
+
+bool netRetryPaused() {
+  return settings.ssid.length() && !netStaConnected() && apOn && WiFi.softAPgetStationNum() > 0;
+}
+
 void netForget() {
   lastReason = 0;
   settingsClearWifi();
@@ -236,6 +250,9 @@ void netWifiJson(JsonWriter& w, bool withScan) {
   w.beginObject()
       .kv("state", netStateText())
       .kv("ssid", settings.ssid.c_str())
+      .kv("saved", settings.ssid.length() > 0)
+      .kv("retry_s", 30)
+      .kv("retry_paused", netRetryPaused())
       .kv("connected", conn)
       .kv("ip", netIp().c_str())
       .kv("rssi", netRssi())
@@ -444,7 +461,6 @@ static void routes() {
   });
 
   // ---- discovery and state ----
-  server.on("/api", HTTP_GET, [](AsyncWebServerRequest* r) { sendJson(r, 200, deviceApiJson()); });
   server.on("/api/info", HTTP_GET, [](AsyncWebServerRequest* r) { sendJson(r, 200, deviceInfoJson()); });
   server.on("/api/capabilities", HTTP_GET, [](AsyncWebServerRequest* r) { sendJson(r, 200, deviceCapabilitiesJson()); });
   server.on("/api/status", HTTP_GET, [](AsyncWebServerRequest* r) { sendJson(r, 200, deviceStatusJson()); });
@@ -709,6 +725,10 @@ static void routes() {
       netForget();
       announce(r, "wifi forget");
     }
+    if (j.getBool("retry", b) && b) {
+      if (!netRetry()) { sendError(r, 400, "no network is saved: send ssid and password"); return; }
+      announce(r, "wifi connect");
+    }
     if (j.getString("ssid", ssid)) {
       if (ssid.empty() || ssid.size() > 32) { sendError(r, 400, "ssid must be 1-32 characters"); return; }
       j.getString("password", pass);
@@ -769,6 +789,14 @@ static void routes() {
     sendJson(r, 200, w.text());
   });
 
+  // The index of the API. ESPAsyncWebServer matches "/api" as a prefix (it also takes
+  // "/api/status"), and tries handlers in the order they were added, so this goes after every
+  // /api/... route and answers only "/api" itself.
+  server.on("/api", HTTP_GET, [](AsyncWebServerRequest* r) {
+    if (r->url() != "/api" && r->url() != "/api/") { sendError(r, 404, "no such API route: " + r->url() + " (GET /api lists them)"); return; }
+    sendJson(r, 200, deviceApiJson());
+  });
+
   // ---- live ----
   events.onConnect([](AsyncEventSourceClient* c) {
     c->send(deviceStatusJson().c_str(), "status", millis(), 2000);
@@ -787,7 +815,9 @@ static void routes() {
       cliWsClose(c->id());
     } else if (t == WS_EVT_DATA) {
       AwsFrameInfo* info = (AwsFrameInfo*)arg;
-      if (info->opcode == WS_TEXT || info->opcode == WS_CONTINUATION) cliWsInput(c->id(), (const char*)data, len);
+      // ENQ alone is the page's heartbeat: answer ACK, keep it out of the console.
+      if (info->opcode == WS_TEXT && len == 1 && data[0] == 0x05) c->text("\x06");
+      else if (info->opcode == WS_TEXT || info->opcode == WS_CONTINUATION) cliWsInput(c->id(), (const char*)data, len);
     }
   });
   server.addHandler(&ws);

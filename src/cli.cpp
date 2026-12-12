@@ -240,9 +240,12 @@ static void printWifiLine(Print& o) {
   if (netStaConnected())
     o.printf("  wifi     connected to \"%s\", %s (%d dBm)  http://%s.local/\n", settings.ssid.c_str(), netIp().c_str(),
              netRssi(), settings.name.c_str());
-  else if (settings.ssid.length())
+  else if (settings.ssid.length()) {
     o.printf("  wifi     %s \"%s\"%s%s\n", strcmp(netStateText(), "connecting") == 0 ? "connecting to" : "not connected to",
              settings.ssid.c_str(), *netLastError() ? ": " : "", netLastError());
+    o.println(netRetryPaused() ? "           retries paused while someone is on the access point; wifi connect tries now"
+                               : "           saved: tries again every 30 s; wifi connect tries now");
+  }
   else
     o.println("  wifi     no network saved (wifi connect, or Bluetooth setup)");
   if (netApActive())
@@ -717,7 +720,10 @@ static void cmdWifi(XelpArduino& c, int argc, const char** argv) {
     return;
   }
   if (locked(c)) return;
-  if (is(sub, "connect") && argc >= 3) {
+  if (is(sub, "connect") && argc == 2) {
+    if (netRetry()) c.printf("trying \"%s\" again with its saved password (wifi status to watch)\n", settings.ssid.c_str());
+    else c.println("no network saved: wifi connect <ssid> [password]");
+  } else if (is(sub, "connect") && argc >= 3) {
     if (strlen(argv[2]) > 32 || (argc >= 4 && strlen(argv[3]) > 63)) { c.println("ssid up to 32, password up to 63 characters"); return; }
     netConnect(argv[2], argc >= 4 ? argv[3] : "");
     c.println("saved; connecting (wifi status to watch)");

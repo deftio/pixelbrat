@@ -52,6 +52,97 @@
 
     // ---------------- the picture ----------------
 
+    // The view: a mountain lake at dusk. Layered ridges, a low sun, drifting clouds, the lake
+    // with the ridges' reflection and moving ripples, pines on the near shore, and now and then a
+    // small boat crossing (something for the motion detector). Drawn, so no image to license.
+    function ridge(x, seed, rough) {   // a smooth, repeatable skyline, 0..1
+      return 0.5 + 0.22 * Math.sin(x * 2.1 + seed) + 0.13 * Math.sin(x * 5.3 + seed * 2.7) * rough +
+        0.06 * Math.sin(x * 13.7 + seed * 5.1) * rough + 0.025 * Math.sin(x * 31 + seed * 3.3) * rough;
+    }
+    function scene(w, h, t, now) {
+      var horizon = h * 0.64, glow = 0.5 + 0.5 * Math.sin(t / 50);   // the light warms and cools slowly
+      // sky
+      var sky = ctx.createLinearGradient(0, 0, 0, horizon);
+      sky.addColorStop(0, '#1b2350'); sky.addColorStop(0.45, '#5b4a86');
+      sky.addColorStop(0.78, 'rgb(' + Math.round(225 + 20 * glow) + ',' + Math.round(130 + 30 * glow) + ',120)');
+      sky.addColorStop(1, '#ffd29a');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, w, horizon + 1);
+      // sun, low over the ridges
+      var sx = w * 0.68, sy = horizon - h * 0.2, sr = Math.min(w, h) * 0.07;
+      var halo = ctx.createRadialGradient(sx, sy, sr * 0.6, sx, sy, sr * 5);
+      halo.addColorStop(0, 'rgba(255,225,170,.55)'); halo.addColorStop(1, 'rgba(255,190,140,0)');
+      ctx.fillStyle = halo; ctx.fillRect(0, 0, w, horizon);
+      ctx.fillStyle = '#fff1cf'; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
+      // clouds drifting
+      for (var k = 0; k < 5; k++) {
+        var span = w * 1.4, cx = ((t * w * (0.004 + k * 0.0012) + k * w * 0.31) % span) - w * 0.2, cy = h * (0.1 + k * 0.07);
+        ctx.fillStyle = 'rgba(255,' + (200 + k * 8) + ',' + (190 + k * 10) + ',' + (0.22 + 0.05 * k) + ')';
+        ctx.beginPath(); ctx.ellipse(cx, cy, w * (0.09 + 0.02 * (k % 3)), h * 0.022, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx + w * 0.05, cy - h * 0.012, w * 0.06, h * 0.02, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      // ridges, far to near: lighter and hazier far away
+      var layers = [
+        { top: 0.30, depth: 0.30, seed: 1.3, rough: 0.6, color: [126, 106, 160] },
+        { top: 0.40, depth: 0.24, seed: 4.1, rough: 0.9, color: [86, 74, 128] },
+        { top: 0.50, depth: 0.16, seed: 7.7, rough: 1.0, color: [52, 50, 92] }];
+      var steps = Math.max(80, Math.round(w / 6));
+      layers.forEach(function (L) {
+        var col = 'rgb(' + L.color.join(',') + ')';
+        ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, horizon);
+        for (var i = 0; i <= steps; i++) { var x = i / steps; ctx.lineTo(x * w, h * L.top + (1 - ridge(x * 3, L.seed, L.rough)) * h * L.depth); }
+        ctx.lineTo(w, horizon); ctx.closePath(); ctx.fill();
+      });
+      // the lake: the ridges mirrored, darker, broken by moving ripples
+      var lake = ctx.createLinearGradient(0, horizon, 0, h);
+      lake.addColorStop(0, '#6c5a8e'); lake.addColorStop(0.35, '#3a3d6a'); lake.addColorStop(1, '#141a33');
+      ctx.fillStyle = lake; ctx.fillRect(0, horizon, w, h - horizon);
+      layers.forEach(function (L, n) {
+        ctx.fillStyle = 'rgba(' + L.color.map(function (v) { return Math.round(v * 0.7); }).join(',') + ',' + (0.45 + n * 0.12) + ')';
+        ctx.beginPath(); ctx.moveTo(0, horizon);
+        for (var i = 0; i <= steps; i++) { var x = i / steps; ctx.lineTo(x * w, horizon + (horizon - (h * L.top + (1 - ridge(x * 3, L.seed, L.rough)) * h * L.depth)) * 0.55); }
+        ctx.lineTo(w, horizon); ctx.closePath(); ctx.fill();
+      });
+      // the sun's path on the water, and ripples
+      ctx.fillStyle = 'rgba(255,214,160,.5)';
+      for (var r = 0; r < 26; r++) {
+        var ry = horizon + (h - horizon) * (r / 26) + 2, rw = w * (0.012 + 0.05 * (r / 26)) * (0.7 + 0.3 * Math.sin(t * 1.7 + r * 1.3));
+        ctx.fillRect(sx - rw / 2 + Math.sin(t * 0.9 + r) * w * 0.006, ry, rw, Math.max(1, h * 0.004));
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,.08)'; ctx.lineWidth = Math.max(1, h / 400);
+      for (var q = 0; q < 14; q++) {
+        var qy = horizon + (h - horizon) * ((q + 0.5) / 14), off = (t * w * 0.01 * (1 + q * 0.15)) % (w * 0.25);
+        ctx.beginPath();
+        for (var x0 = -w * 0.25 + off; x0 < w; x0 += w * 0.25) { ctx.moveTo(x0, qy); ctx.lineTo(x0 + w * 0.08, qy); }
+        ctx.stroke();
+      }
+      // a small boat, now and then
+      if (!visitor.active && now > visitor.next) { visitor.active = true; visitor.x = -0.1; visitor.vx = 0.025 + Math.random() * 0.02; }
+      if (visitor.active) {
+        visitor.x += visitor.vx / 30;
+        var bx = visitor.x * w, by = horizon + (h - horizon) * 0.42 + Math.sin(t * 2) * h * 0.003, bl = w * 0.05;
+        ctx.fillStyle = '#1a1424'; ctx.beginPath(); ctx.moveTo(bx - bl, by); ctx.lineTo(bx + bl, by); ctx.lineTo(bx + bl * 0.7, by + bl * 0.22); ctx.lineTo(bx - bl * 0.7, by + bl * 0.22); ctx.closePath(); ctx.fill();
+        ctx.fillRect(bx - bl * 0.04, by - bl * 1.1, bl * 0.08, bl * 1.1);
+        ctx.fillStyle = '#f2e6d8'; ctx.beginPath(); ctx.moveTo(bx + bl * 0.06, by - bl * 1.05); ctx.lineTo(bx + bl * 0.75, by - bl * 0.12); ctx.lineTo(bx + bl * 0.06, by - bl * 0.12); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.beginPath(); ctx.moveTo(bx - bl * 2.2, by + bl * 0.3); ctx.lineTo(bx - bl * 0.8, by + bl * 0.24); ctx.stroke();
+        if (visitor.x > 1.15) { visitor.active = false; visitor.next = now + 8000 + Math.random() * 10000; }
+      }
+      // pines on the near shore, swaying a little
+      ctx.fillStyle = '#0e1222';
+      ctx.beginPath(); ctx.moveTo(0, h); ctx.lineTo(0, h * 0.86);
+      for (var i2 = 0; i2 <= 40; i2++) {   // the bank slopes down into the water
+        var x2 = i2 / 40, drop = x2 > 0.75 ? Math.pow((x2 - 0.75) / 0.25, 2) * 0.09 : 0;
+        ctx.lineTo(x2 * w * 0.5, h * (0.86 + 0.04 * x2 + drop + 0.008 * Math.sin(x2 * 17)));
+      }
+      ctx.lineTo(w * 0.5, h); ctx.closePath(); ctx.fill();
+      [[0.04, 0.42], [0.11, 0.34], [0.17, 0.27], [0.24, 0.2], [0.3, 0.15], [0.355, 0.11]].forEach(function (p, n) {
+        var px = p[0] * w, base = h * (0.88 + 0.05 * p[0] / 0.42), ph = h * p[1], sway = Math.sin(t * 0.8 + n) * w * 0.002;
+        ctx.beginPath(); ctx.moveTo(px + sway, base - ph);
+        for (var tier = 1; tier <= 5; tier++) { var ty = base - ph + ph * tier / 5, tw = ph * 0.09 * tier; ctx.lineTo(px + tw, ty); ctx.lineTo(px + tw * 0.4, ty); }
+        for (var tier2 = 5; tier2 >= 1; tier2--) { var ty2 = base - ph + ph * tier2 / 5, tw2 = ph * 0.09 * tier2; ctx.lineTo(px - tw2 * 0.4, ty2); ctx.lineTo(px - tw2, ty2); }
+        ctx.closePath(); ctx.fill();
+      });
+    }
+
     function draw(now) {
       var w = canvas.width, h = canvas.height, c = cam.ctl, t = now / 1000;
       if (c.colorbar) {
@@ -59,49 +150,7 @@
         for (var i = 0; i < 8; i++) { ctx.fillStyle = bars[i]; ctx.fillRect(i * w / 8, 0, w / 8 + 1, h); }
         return;
       }
-      // wall and window light
-      var g = ctx.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, '#2b3a55'); g.addColorStop(0.62, '#4a5b78'); g.addColorStop(0.62, '#6b4f3a'); g.addColorStop(1, '#3d2c20');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-      var wx = w * 0.62, wy = h * 0.1, ww = w * 0.3, wh = h * 0.36;
-      var sky = ctx.createLinearGradient(0, wy, 0, wy + wh);
-      var day = 0.5 + 0.5 * Math.sin(t / 40);
-      sky.addColorStop(0, 'rgb(' + Math.round(40 + 120 * day) + ',' + Math.round(70 + 130 * day) + ',' + Math.round(120 + 110 * day) + ')');
-      sky.addColorStop(1, 'rgb(' + Math.round(220 * day + 30) + ',' + Math.round(160 * day + 40) + ',' + Math.round(120 * day + 60) + ')');
-      ctx.fillStyle = sky; ctx.fillRect(wx, wy, ww, wh);
-      ctx.strokeStyle = '#d9d2c5'; ctx.lineWidth = Math.max(2, w / 160);
-      ctx.strokeRect(wx, wy, ww, wh); ctx.beginPath(); ctx.moveTo(wx + ww / 2, wy); ctx.lineTo(wx + ww / 2, wy + wh); ctx.stroke();
-      // clouds drifting
-      ctx.fillStyle = 'rgba(255,255,255,.55)';
-      for (var k = 0; k < 3; k++) {
-        var cx = wx + ((t * 6 + k * 70) % (ww + 80)) - 40, cy = wy + wh * (0.25 + k * 0.2);
-        ctx.beginPath(); ctx.ellipse(cx, cy, ww * 0.09, wh * 0.06, 0, 0, Math.PI * 2); ctx.fill();
-      }
-      // desk, plant, mug, clock
-      ctx.fillStyle = '#8a6446'; ctx.fillRect(0, h * 0.62, w, h * 0.05);
-      ctx.fillStyle = '#2f7d4f';
-      for (var l = 0; l < 7; l++) {
-        ctx.beginPath(); ctx.ellipse(w * 0.16 + Math.sin(l * 1.7 + t * 0.6) * w * 0.012, h * 0.5 - l * h * 0.03, w * 0.025, h * 0.06, l - 3, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.fillStyle = '#b5532f'; ctx.fillRect(w * 0.12, h * 0.52, w * 0.08, h * 0.1);
-      ctx.fillStyle = '#e8e2d6'; ctx.fillRect(w * 0.36, h * 0.53, w * 0.06, h * 0.09);
-      ctx.strokeStyle = '#e8e2d6'; ctx.beginPath(); ctx.arc(w * 0.425, h * 0.575, h * 0.025, -1.2, 1.2); ctx.stroke();
-      var ccx = w * 0.4, ccy = h * 0.25, cr = Math.min(w, h) * 0.1;
-      ctx.fillStyle = '#f4f1ea'; ctx.beginPath(); ctx.arc(ccx, ccy, cr, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#222'; ctx.lineWidth = Math.max(1.5, cr / 18); ctx.stroke();
-      var d = new Date(now), sec = d.getSeconds() + d.getMilliseconds() / 1000, min = d.getMinutes() + sec / 60, hr = (d.getHours() % 12) + min / 60;
-      hand(ccx, ccy, cr * 0.5, hr / 12, cr / 10, '#222'); hand(ccx, ccy, cr * 0.78, min / 60, cr / 16, '#222'); hand(ccx, ccy, cr * 0.85, sec / 60, cr / 40, '#c0392b');
-      // the visitor: a small round robot that crosses the desk now and then
-      if (!visitor.active && now > visitor.next) { visitor.active = true; visitor.x = -0.15; visitor.vx = 0.07 + Math.random() * 0.05; }
-      if (visitor.active) {
-        visitor.x += visitor.vx / 30;
-        var vx = visitor.x * w, vy = h * 0.55 + Math.sin(t * 8) * h * 0.01, vr = Math.min(w, h) * 0.07;
-        ctx.fillStyle = '#22d3ee'; ctx.beginPath(); ctx.arc(vx, vy, vr, Math.PI, 0); ctx.fill();
-        ctx.fillRect(vx - vr, vy, vr * 2, vr * 0.5);
-        ctx.fillStyle = '#0b1020'; ctx.beginPath(); ctx.arc(vx - vr * 0.35, vy - vr * 0.3, vr * 0.12, 0, 7); ctx.arc(vx + vr * 0.35, vy - vr * 0.3, vr * 0.12, 0, 7); ctx.fill();
-        ctx.strokeStyle = '#c026d3'; ctx.lineWidth = vr / 10; ctx.beginPath(); ctx.moveTo(vx, vy - vr); ctx.lineTo(vx, vy - vr * 1.4); ctx.stroke();
-        if (visitor.x > 1.2) { visitor.active = false; visitor.next = now + 9000 + Math.random() * 12000; }
-      }
+      scene(w, h, t, now);
       // sensor noise, then the controls a real sensor applies
       var b = c.brightness * 18 + (c.exposure_auto ? 0 : (c.exposure - 300) / 10) + (c.gain_auto ? 0 : c.gain * 2) + c.ae_level * 10;
       var con = 1 + c.contrast * 0.18, sat = 1 + c.saturation * 0.3;
@@ -122,12 +171,6 @@
         ctx.restore();
       }
     }
-    function hand(x, y, len, frac, width, color) {
-      var a = frac * Math.PI * 2 - Math.PI / 2;
-      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); ctx.stroke();
-    }
-
     function setSize(r, most) {
       // Draw video at most 1280 wide: the demo is about the app, not about filling memory.
       r = r || res;
@@ -512,7 +555,7 @@
         announce('changed motion detection (motion status)');
         return ok({ ok: true, motion: motionJson() });
       }
-      if (G && path === '/api/wifi') return ok({ state: 'connected', ssid: 'demo-network', connected: true, ip: '192.168.1.42', rssi: -54, last_error: '', channel: 6,
+      if (G && path === '/api/wifi') return ok({ state: 'connected', ssid: 'demo-network', saved: true, retry_s: 30, retry_paused: false, connected: true, ip: '192.168.1.42', rssi: -54, last_error: '', channel: 6,
         mac: '02:00:00:5E:1F:00', hostname: cfg.name + '.local', ap_fallback: cfg.ap_fallback, ap: { active: false, forced: false, ssid: 'pixelbrat-5e1f00', ip: '', clients: 0 },
         scanning: false, networks: [{ ssid: 'demo-network', rssi: -54, secure: true, channel: 6 }, { ssid: 'neighbours', rssi: -78, secure: true, channel: 11 }] });
       if (P && path === '/api/wifi') return err(403, 'the demo camera keeps its network');
@@ -642,6 +685,7 @@
           }
           usage('fs'); break;
         case 'wifi':
+          if (a1 === 'connect' && !argv[2]) { p('already on "demo-network" (the demo camera keeps its network)'); break; }
           if (!a1 || a1 === 'status') { p('  wifi     connected to "demo-network", 192.168.1.42 (-54 dBm)  http://' + cfg.name + '.local/'); p('  fallback access point ' + (cfg.ap_fallback ? 'on' : 'off')); }
           else if (a1 === 'scan') { p('scanning...'); p('  demo-network                      -54 dBm  ch 6'); p('  neighbours                        -78 dBm  ch 11'); }
           else p('the demo camera keeps its network');

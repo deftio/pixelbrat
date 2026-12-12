@@ -99,6 +99,10 @@ with a test that fails without it. CI runs `make test` only; run `make build` yo
 
 ## Gotchas
 
+- **ESPAsyncWebServer matches a route as a prefix**: `server.on("/api", ...)` also answers `/api/status`, and the
+  first handler added wins. So `/api` is added after every `/api/...` route; a test checks no route hides a later one.
+- The web console's heartbeat: the page sends ENQ (0x05) alone every 12 s, `src/net.cpp` answers ACK (0x06) without
+  passing it to xelp, and the page drops ACKs from the output. A test checks both sides.
 - Arduino-ESP32 2.0.x (IDF 4.4), via `platform = espressif32@7.0.0`. BLE is Bluedroid (`std::string` values).
 - **Bluetooth needs WiFi modem sleep** (IDF aborts in `coex_core_enable` otherwise), and modem sleep made WiFi
   replies 300 to 500 ms on a XIAO. So WiFi runs without it, and `bleStart()` turns it on just before Bluetooth

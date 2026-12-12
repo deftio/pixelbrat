@@ -34,12 +34,13 @@ body:
         - label: Boots and the console answers
         - label: Camera detected
         - label: Live stream
-        - label: Photos
-        - label: SD card mounts
+        - label: Photos at the photo resolution (`cam capture` shows the size)
+        - label: SD card mounts (or mounts after `fs format yes`)
         - label: Recording plays back
         - label: Timelapse
         - label: Motion trigger
         - label: WiFi setup over Bluetooth
+        - label: Photos and the console over Bluetooth (the Connect page)
         - label: LED and BOOT button
   - type: textarea
     id: notes
@@ -48,5 +49,5 @@ body:
   - type: textarea
     id: output
     attributes:
-      label: Console output (`info`, `capabilities`, `board`)
+      label: Console output (`info`, `capabilities`, `board`, `cam resolution list`)
       render: text

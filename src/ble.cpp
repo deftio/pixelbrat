@@ -55,7 +55,7 @@ static bool advertising = false;
 static volatile bool central = false;
 static uint32_t windowUntil = 0;
 static String pendingSsid, pendingPass;
-static volatile bool doConnect = false, doForget = false, doScan = false, scanAsked = false;
+static volatile bool doConnect = false, doForget = false, doRetry = false, doScan = false, scanAsked = false;
 static volatile bool statusDirty = false, refused = false;
 static bool lastWindow = false;
 static bool started = false;
@@ -171,6 +171,7 @@ class WriteCb : public BLECharacteristicCallbacks {
       while (!v.empty() && (v.back() == '\n' || v.back() == '\r' || v.back() == ' ')) v.pop_back();
       if (v == "connect") doConnect = true;
       else if (v == "forget") doForget = true;
+      else if (v == "retry") doRetry = true;
       else if (v == "scan") doScan = true;
       else if (v == "restart") doRestart = true;
       else if (v == "always on") doAlways = 1;
@@ -469,6 +470,10 @@ void bleLoop() {
       cliAnnounce(ORIGIN_BLE, "bluetooth: wifi connect \"%s\"%s", ssid.c_str(), pass.length() ? " ********" : "");
       netConnect(ssid, pass);
     }
+  }
+  if (doRetry) {
+    doRetry = false;
+    if (netRetry()) cliAnnounce(ORIGIN_BLE, "bluetooth: wifi connect");
   }
   if (doRestart) {
     doRestart = false;

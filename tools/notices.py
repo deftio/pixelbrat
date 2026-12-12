@@ -52,7 +52,7 @@ def bundle():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) != 2 or sys.argv[1].startswith("-"):
         raise SystemExit(__doc__)
     with open(sys.argv[1], "w") as f:
         f.write(bundle())

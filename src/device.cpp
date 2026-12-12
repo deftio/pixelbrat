@@ -145,9 +145,11 @@ static void buttonLoop() {
   } else if (!pressed && down) {
     down = false;
     if (!longDone && now - downAt >= 30 && now - downAt < 1000) {
-      DeviceGuard g;
+      // A photo at the photo resolution, as cam capture save takes it.
       String path, err;
-      if (photoSave(cameraLatest(), PB_DIR_PHOTOS, path, err)) deviceLog("photo saved: %s", path.c_str());
+      FrameRef f = cameraCaptureStill(err);
+      DeviceGuard g;
+      if (f && photoSave(f, PB_DIR_PHOTOS, path, err)) deviceLog("photo saved: %s (%ux%u)", path.c_str(), f.width(), f.height());
       else deviceLog("photo not saved: %s", err.c_str());
     }
   }
