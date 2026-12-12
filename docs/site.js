@@ -21,8 +21,9 @@
   });
   try { if (localStorage.getItem('pb-theme') === 'light') bw.setThemeMode('primary'); } catch (e) { /* private mode */ }
 
-  var MAX = '1180px';
-  var column = { maxWidth: MAX, margin: '0 auto', padding: '0 24px', boxSizing: 'border-box' };
+  // GitHub's page column: 1012px (Primer container-lg), side padding 16 / 24 / 32px as the window grows.
+  var MAX = '1012px', PAD = 'var(--ps-pad)';
+  var column = { maxWidth: MAX, margin: '0 auto', padding: '0 ' + PAD, boxSizing: 'border-box' };
   var mono = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
   var dark = {
@@ -37,7 +38,9 @@
   };
 
   var RULES = {
-    ':root': light,
+    ':root': Object.assign({ '--ps-pad': '32px' }, light),
+    '@media (max-width: 1011px)': { ':root': { '--ps-pad': '24px' } },
+    '@media (max-width: 543px)': { ':root': { '--ps-pad': '16px' } },
     'html.bw_theme_alt': dark,
     body: { margin: 0, background: 'var(--ps-bg)', color: 'var(--ps-text)',
       font: '15px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', WebkitFontSmoothing: 'antialiased' },
@@ -71,7 +74,7 @@
       backgroundSize: '22px 22px', maskImage: 'linear-gradient(90deg, transparent 0%, #000 70%)', WebkitMaskImage: 'linear-gradient(90deg, transparent 0%, #000 70%)' },
     '.ps_hero::after': { content: '""', position: 'absolute', inset: 0, pointerEvents: 'none',
       background: 'radial-gradient(40% 80% at 92% 10%, rgba(232,121,249,.35), transparent 70%)' },
-    '.ps_hero_in': { ...column, position: 'relative', zIndex: 1, padding: '30px 24px 28px', display: 'grid',
+    '.ps_hero_in': { ...column, position: 'relative', zIndex: 1, padding: '30px ' + PAD + ' 28px', display: 'grid',
       gridTemplateColumns: 'minmax(0, 1fr) 420px', gap: '32px', alignItems: 'center' },
     '.ps_hero_brand': { display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '10px' },
     '.ps_hero_brand b': { fontSize: '42px', fontWeight: 800, letterSpacing: '-.025em' },
@@ -98,13 +101,13 @@
 
     // ---- strip ----
     '.ps_strip': { background: 'var(--ps-surface)', borderBottom: '1px solid var(--ps-border)' },
-    '.ps_strip_in': { ...column, minHeight: '50px', display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap', padding: '8px 24px' },
+    '.ps_strip_in': { ...column, minHeight: '50px', display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap', padding: '8px ' + PAD },
     '.ps_strip_label': { fontSize: '12px', fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--ps-muted)' },
     '.ps_strip code': { fontFamily: mono, fontSize: '13px', padding: '4px 10px', borderRadius: '5px', background: 'var(--ps-code)', border: '1px solid var(--ps-border)' },
     '.ps_strip_right': { marginLeft: 'auto', display: 'flex', gap: '8px' },
 
     // ---- content ----
-    '.ps_main': { ...column, padding: '20px 24px 8px' },
+    '.ps_main': { ...column, padding: '20px ' + PAD + ' 8px' },
     '.ps_narrow > *': { maxWidth: '820px' },
     '.ps_card': { background: 'var(--ps-surface)', border: '1px solid var(--ps-border)', borderRadius: '10px', margin: '0 0 18px', overflow: 'hidden' },
     '.ps_card_head': { background: 'var(--ps-head)', borderBottom: '1px solid var(--ps-border)', borderLeft: '4px solid var(--ps-accent)', padding: '10px 18px',
@@ -140,7 +143,7 @@
 
     // ---- page heads ----
     '.ps_pagehead': { background: 'var(--ps-surface)', borderBottom: '1px solid var(--ps-border)' },
-    '.ps_pagehead_in': { ...column, padding: '18px 24px 16px' },
+    '.ps_pagehead_in': { ...column, padding: '18px ' + PAD + ' 16px' },
     '.ps_pagehead h1': { fontSize: '24px', margin: '0 0 4px', fontWeight: 750 },
     '.ps_pagehead p': { margin: 0, color: 'var(--ps-muted)', maxWidth: '760px' },
 
@@ -151,8 +154,10 @@
     '.ps_nets': { display: 'flex', flexDirection: 'column', gap: '4px', margin: '6px 0', maxHeight: '240px', overflow: 'auto' },
     '.ps_nets button': { display: 'flex', justifyContent: 'space-between', textAlign: 'left' },
     '.ps_status': { fontFamily: mono, fontSize: '13px', whiteSpace: 'pre-wrap', color: 'var(--ps-muted)' },
-    '.ps_console': { background: '#05070d', color: '#d6f5ff', fontFamily: mono, fontSize: '13px', padding: '10px', borderRadius: '8px', height: '260px', overflow: 'auto', whiteSpace: 'pre-wrap', margin: '0 0 8px' },
-    '.ps_404': { padding: '48px 24px' },
+    // js/term.js sets the rest: whole rows of a monospace font, terminal scrolling
+    '.ps_console': { background: '#05070d', color: '#d6f5ff', padding: '0 10px', borderRadius: '8px', margin: '0 0 8px', outline: 'none' },
+    '.ps_console:focus-visible': { boxShadow: '0 0 0 2px #22d3ee' },
+    '.ps_404': { padding: '48px ' + PAD },
 
     // ---- docs page (README rendered by quikdown) ----
     '.ps_docs': { display: 'grid', gridTemplateColumns: '210px minmax(0, 1fr)', gap: '28px', alignItems: 'start' },
@@ -172,7 +177,7 @@
 
     // ---- footer ----
     '.ps_footer': { borderTop: '1px solid var(--ps-border)', marginTop: '18px' },
-    '.ps_footer_in': { ...column, padding: '16px 24px 22px', display: 'flex', gap: '10px 22px', flexWrap: 'wrap', alignItems: 'center', fontSize: '13px', color: 'var(--ps-muted)' },
+    '.ps_footer_in': { ...column, padding: '16px ' + PAD + ' 22px', display: 'flex', gap: '10px 22px', flexWrap: 'wrap', alignItems: 'center', fontSize: '13px', color: 'var(--ps-muted)' },
     '.ps_footer_in img': { verticalAlign: 'middle' },
     '.ps_footer a': { color: 'var(--ps-muted)', textDecoration: 'none' },
     '.ps_footer a:hover': { color: 'var(--ps-text)' },
@@ -186,7 +191,7 @@
       '.ps_toc': { position: 'static', maxHeight: 'none' }
     },
     '@media (max-width: 760px)': {
-      '.ps_topnav_in': { gap: '4px 8px', padding: '6px 24px 4px', height: 'auto', flexWrap: 'wrap' },
+      '.ps_topnav_in': { gap: '4px 8px', padding: '6px ' + PAD + ' 4px', height: 'auto', flexWrap: 'wrap' },
       '.ps_tabs': { order: 3, width: '100%', justifyContent: 'space-between' },
       '.ps_topnav a.ps_tab': { padding: '6px 6px', fontSize: '13px' },
       '.ps_doc h2, .ps_doc h3': { scrollMarginTop: '92px' }

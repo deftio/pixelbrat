@@ -28,6 +28,7 @@
 <script src="vendor/bitwrench.umd.min.js"></script>
 <script src="site.js"></script>
 <script src="js/blephoto.js"></script>
+<script src="js/term.js"></script>
 <script src="js/setup.js"></script>
 </head>
 <body>
@@ -122,8 +123,8 @@
   <section class="ps_card" aria-labelledby="su-con-h">
     <div class="ps_card_head"><h2 id="su-con-h">Bluetooth console</h2></div>
     <div class="ps_card_body">
-      <p>The same commands as on USB and in the web app, over Bluetooth. Try <code>help</code>, <code>status</code> or <code>cam resolution QVGA</code> (smaller photos come faster).</p>
-      <pre id="su-console" class="ps_console" aria-live="polite"></pre>
+      <p>The same commands as on USB and in the web app, over Bluetooth. Try <code>help</code>, <code>status</code> or <code>cam resolution QVGA</code> (smaller photos come faster). Lines starting <code>#</code> say what a button on this page did, with the command that does the same here; the camera tells its other consoles too.</p>
+      <div id="su-console" class="ps_console" aria-label="Console output"></div>
       <div class="ps_actions"><input id="su-con-in" class="ps_input" style="flex:1;font-family:ui-monospace,Menlo,monospace" placeholder="command" autocomplete="off" spellcheck="false" aria-label="Command"><button id="su-con-send" type="button" class="ps_btn ps_btn_primary">Send</button></div>
     </div>
   </section>
@@ -132,7 +133,7 @@
     <div class="ps_card_head"><h2 id="su-other-h">When Bluetooth is on, and other ways in</h2></div>
     <div class="ps_card_body">
       <h3>Bluetooth starts when it is needed</h3>
-      <p>Bluetooth and WiFi share one radio, and WiFi replies get several times slower while Bluetooth is on. So by default the camera starts Bluetooth only when there is no WiFi saved, when it cannot reach its WiFi for 20 seconds, or when you hold BOOT for 3 seconds (<code>ble open</code> on USB). Once on, it stays on until the camera restarts. To keep it on for photos and the console at any time, type <code>ble always on</code>.</p>
+      <p>Bluetooth and WiFi share one radio, and WiFi replies get several times slower while Bluetooth is on. So by default the camera starts Bluetooth only when there is no WiFi saved, when it cannot reach its WiFi for 20 seconds, or when you hold BOOT for 3 seconds (<code>ble open</code> on USB). It turns itself off again once the camera has been on WiFi for 2 minutes with nothing connected over Bluetooth; asking for it after that restarts the camera with it on. To keep it on for photos and the console at any time, type <code>ble always on</code>.</p>
       <h3>USB console</h3>
       <p>Connect USB and open a serial terminal at 115200 baud (<code>pio device monitor</code>, or any terminal), then:</p>
       <pre>wifi connect "MyNetwork" "my password"

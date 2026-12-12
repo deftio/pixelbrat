@@ -18,7 +18,7 @@
   var PH = U(7), PH_CH = { ctrl: U(8), info: U(9), data: U('a') };
   var NUS = '6e400001-b5a3-f393-e0a9-e50e24dcca9e', NUS_RX = '6e400002-b5a3-f393-e0a9-e50e24dcca9e', NUS_TX = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
   var enc = new TextEncoder(), dec = new TextDecoder();
-  var dev = null, chars = {}, ph = {}, rx = null, scanTimer = null, last = null, consoleText = '';
+  var dev = null, chars = {}, ph = {}, rx = null, scanTimer = null, last = null, term = null, hist = [], hpos = -1;
   var CLOSED = 'The camera is not accepting WiFi changes right now (its setup window is closed). ' +
     'Hold BOOT on the camera for 3 seconds, or type ble open at its USB console, then try again within 5 minutes.';
   var STORE = 'pb-camera';
@@ -37,8 +37,13 @@
     $('su-save').addEventListener('click', save);
     $('su-forget').addEventListener('click', forget);
     $('su-snap').addEventListener('click', snap);
+    term = PixelbratTerm.create($('su-console'), { rows: 16 });
+    $('su-console').addEventListener('click', function () { if (!String(window.getSelection())) $('su-con-in').focus(); });
     $('su-con-in').addEventListener('keydown', function (e) {
+      if (term.pageKeys(e)) return;
       if (e.key === 'Enter') { send(e.target.value); e.target.value = ''; }
+      else if (e.key === 'ArrowUp' && hist.length) { hpos = hpos < 0 ? hist.length - 1 : Math.max(0, hpos - 1); e.target.value = hist[hpos]; e.preventDefault(); }
+      else if (e.key === 'ArrowDown' && hpos >= 0) { hpos++; e.target.value = hpos < hist.length ? hist[hpos] : ''; if (hpos >= hist.length) hpos = -1; e.preventDefault(); }
     });
     $('su-con-send').addEventListener('click', function () { send($('su-con-in').value); $('su-con-in').value = ''; });
     $('su-open').addEventListener('click', function () { openApp($('su-addr').value); });
@@ -61,9 +66,9 @@
     bw.patch('su-head', on ? 'Connected over Bluetooth to ' + dev.name : 'Not connected');
     bw.patch('su-sub', on ? 'This page holds the Bluetooth link: it ends if you leave or close the page.'
       : 'Bluetooth reaches about 10 m and needs no network. The link lasts while this page is open.');
-    if (window.psConn) window.psConn(on ? 'on' : 'off', on ? 'Bluetooth: ' + dev.name : 'Not connected');
+    if (window.psConn) window.psConn(on ? 'on' : 'off', on ? 'Bluetooth: ' + dev.name + (s && s.camera && s.camera !== 'none' ? ' · ' + s.camera : '') : 'Not connected');
 
-    var bt = on ? dev.name + (s ? ' · firmware ' + s.fw + (s.camera ? ' · ' + s.camera : '') : '') : 'not connected';
+    var bt = on ? dev.name + (s ? ' · firmware ' + s.fw : '') : 'not connected';
     var wifi = '–', app = '–';
     if (on && s) {
       if (s.state === 'connected') wifi = 'on "' + s.ssid + '"' + (s.rssi ? ' (' + s.rssi + ' dBm' + (s.rssi < -80 ? ', weak' : '') + ')' : '');
@@ -73,28 +78,48 @@
       if (s.state === 'connected' && s.ip) app = { t: 'a', a: { href: 'http://' + s.ip + '/', target: '_blank', rel: 'noopener' }, c: 'http://' + s.ip + '/ ↗' };
       else app = 'once the camera is on your WiFi';
     }
-    if (on) bw.mount('#su-facts', [fact('Bluetooth', bt), fact('WiFi', wifi), fact('Camera app', app)]);
+    if (on) bw.mount('#su-facts', [fact('Bluetooth', bt), fact('Camera', cameraText(s)), fact('Frame rate', rateText(s)), fact('WiFi', wifi), fact('Camera app', app)]);
     else bw.clear('#su-facts');
-    // Bluetooth slows WiFi; by default it runs only until the camera restarts.
+    // Bluetooth slows WiFi; by default it turns itself off once WiFi is up and nothing is connected.
     if (!on || !s) return bw.clear('#su-bleopt');
     bw.mount('#su-bleopt', { t: 'div', a: { class: 'ps_bleopt' }, c: [
       { t: 'label', a: { class: 'ps_check' }, c: [
         { t: 'input', a: { type: 'checkbox', id: 'su-always', checked: s.always ? 'checked' : undefined, onchange: function (e) { setAlways(e.target.checked); } } },
         ' Keep Bluetooth on after a restart (photos and console over Bluetooth any time; WiFi runs slower)'] },
       !s.always && s.state === 'connected'
-        ? { t: 'span', c: [' · ', { t: 'a', a: { href: '#', onclick: function (e) { e.preventDefault(); restart(); } }, c: 'Restart the camera' }, ' to turn Bluetooth off and give WiFi full speed'] }
+        ? { t: 'span', c: [' · ', { t: 'a', a: { href: '#', onclick: function (e) { e.preventDefault(); restart(); } }, c: 'Restart the camera' }, ' to give WiFi its full speed now (after you disconnect, Bluetooth turns itself off within a few minutes anyway)'] }
         : null
     ] });
   }
 
+  // What the camera says it is. Older firmware sends only the sensor name.
+  function cameraText(s) {
+    if (!s) return '–';
+    if (!s.camera || s.camera === 'none') return 'no camera found' + (s.board ? ' on ' + s.board : '');
+    return s.camera + (s.board ? ' on ' + s.board : '') +
+      (s.res ? ' · photos ' + s.res.replace('x', '×') + (s.max && s.max !== s.res ? ' (up to ' + s.max.replace('x', '×') + ')' : '') : '') +
+      (s.video ? ' · video ' + s.video.replace('x', '×') : '');
+  }
+  // Measured, never promised: the camera's own rate, what WiFi viewers get, and what
+  // Bluetooth delivered for the last photo this page took.
+  function rateText(s) {
+    if (!s || s.fps === undefined) return '–';
+    var parts = [];
+    parts.push('camera ' + s.fps.toFixed(1) + ' fps' + (s.idle ? ' (idle: it speeds up to ' + (s.target || 'full') + ' fps when watched)' : ' (target ' + (s.target || 'as fast as it can') + ')'));
+    if (s.state === 'connected') parts.push(s.viewers ? 'WiFi stream ' + s.sent.toFixed(1) + ' fps to ' + s.viewers + ' viewer' + (s.viewers > 1 ? 's' : '') : 'WiFi stream: nobody watching');
+    if (lastPhoto) parts.push('Bluetooth photo ' + lastPhoto.w + '×' + lastPhoto.h + ' in ' + lastPhoto.secs.toFixed(1) + ' s (' + (1 / lastPhoto.secs).toFixed(1) + ' fps)');
+    else parts.push('Bluetooth: take a photo to measure');
+    return parts.join(' · ');
+  }
+
   async function setAlways(on) {
     if (!(await canChange())) return render();
-    try { await write('cmd', on ? 'always on' : 'always off'); setTimeout(readStatus, 600); } catch (e) { say('Write failed: ' + e.message); }
+    try { await write('cmd', on ? 'always on' : 'always off'); act('Keep Bluetooth on: ' + (on ? 'on' : 'off'), 'ble always ' + (on ? 'on' : 'off')); setTimeout(readStatus, 600); } catch (e) { say('Write failed: ' + e.message); }
   }
   async function restart() {
     if (!(await canChange())) return;
     if (!confirm('Restart the camera? This page loses its Bluetooth link; the camera comes back on WiFi in a few seconds.')) return;
-    try { await write('cmd', 'restart'); say('Restarting. Open the camera\'s app below once it is back on WiFi.'); } catch (e) { say('Write failed: ' + e.message); }
+    try { await write('cmd', 'restart'); act('Restart the camera', 'reboot'); say('Restarting. Open the camera\'s app below once it is back on WiFi.'); } catch (e) { say('Write failed: ' + e.message); }
   }
   function fact(k, v) { return { t: 'div', a: { class: 'ps_fact' }, c: [{ t: 'span', a: { class: 'ps_fact_k' }, c: k }, { t: 'span', c: v }] }; }
 
@@ -140,6 +165,11 @@
 
   function disconnect() { if (connected()) dev.gatt.disconnect(); }
 
+  // The rates change all the time but the camera notifies only on changes: read every few
+  // seconds while connected (not during a photo, which needs the radio).
+  var lastPhoto = null;
+  setInterval(function () { if (connected() && !job && !document.hidden) readStatus(); }, 4000);
+
   async function readStatus() {
     if (!chars.status) return null;
     var s;
@@ -167,7 +197,7 @@
   async function scan() {
     if (!(await canChange())) return;
     bw.patch('su-scan-state', 'scanning…');
-    try { await write('cmd', 'scan'); } catch (e) { bw.patch('su-scan-state', ''); return say('Write failed: ' + e.message); }
+    try { await write('cmd', 'scan'); act('Scan for networks', 'wifi scan'); } catch (e) { bw.patch('su-scan-state', ''); return say('Write failed: ' + e.message); }
     scanTimer = setTimeout(showNets, 8000);   // fallback if the notification is missed
   }
 
@@ -190,6 +220,7 @@
       await write('ssid', ssid);
       await write('pass', pass);
       await write('cmd', 'connect');
+      act('Save and connect', 'wifi connect "' + ssid + '"' + (pass ? ' ********' : ''));
       $('su-pass').value = '';
       say('Sent. Waiting for the camera to join "' + ssid + '"…');
     } catch (e) { say('Write failed: ' + e.message + '. Is the setup window still open? Hold BOOT on the camera for 3 seconds.'); }
@@ -202,6 +233,7 @@
     if (!confirm('Forget "' + ssid + '"? The camera leaves that network and starts its own access point.')) return;
     try {
       await write('cmd', 'forget');
+      act('Forget saved WiFi', 'wifi forget');
       say('Forgetting "' + ssid + '"…');
       setTimeout(readStatus, 1500);
     } catch (e) { say('Write failed: ' + e.message); }
@@ -277,9 +309,12 @@
       }
       if (!job.asm.complete()) throw new Error('pieces still missing after retries; try again closer to the camera');
       if (!job.asm.ok()) throw new Error('the photo arrived damaged (CRC mismatch); try again');
-      showPhoto(job.asm.bytes, info, (performance.now() - job.t0) / 1000);
+      var secs = (performance.now() - job.t0) / 1000;
+      showPhoto(job.asm.bytes, info, secs);
+      act('Take a photo: ' + info.width + '×' + info.height + ', ' + Math.round(info.size / 1024) + ' KB in ' + secs.toFixed(1) + ' s, checked', 'cam capture');
     } catch (e) {
       bw.patch('su-photo-msg', 'Photo: ' + e.message);
+      act('Take a photo: failed, ' + e.message, 'cam capture');
     } finally {
       job = null;
       render();
@@ -295,6 +330,7 @@
     dl.href = url;
     dl.download = (dev ? dev.name : 'pixelbrat') + '-' + new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19) + '.jpg';
     dl.hidden = false;
+    lastPhoto = { w: info.width, h: info.height, secs: secs };
     bw.patch('su-photo-bar', { style: 'width:100%' });
     bw.patch('su-photo-msg', info.width + '×' + info.height + ' · ' + Math.round(info.size / 1024) + ' KB in ' + secs.toFixed(1) + ' s (' +
       (info.size / 1024 / secs).toFixed(1) + ' KB/s) · checked');
@@ -326,14 +362,19 @@
   }
 
   // ---------------- the Bluetooth console (Nordic UART service) ----------------
+  // What a button just did, in the console, with the command that does the same there. The
+  // camera tells its other consoles (USB, the web app's Terminal) itself.
+  function act(what, cmd) { term.note(what + (cmd ? '  (console: ' + cmd + ')' : '')); }
   function out(s) {
-    consoleText += s.replace(/\r/g, '');
-    if (consoleText.length > 40000) consoleText = consoleText.slice(-30000);
-    var el = $('su-console');
-    el.textContent = consoleText;
-    el.scrollTop = el.scrollHeight;
+    term.write(s);
   }
   async function send(line) {
+    term.follow();
+    // Show what was typed after the prompt, as a terminal does. The camera does not echo over
+    // Bluetooth (BLE terminal apps show what they send themselves), and a local echo is instant.
+    term.write(line + '\n');
+    if (line.trim()) { hist.push(line); if (hist.length > 100) hist.shift(); }
+    hpos = -1;
     if (!rx) { out('(connect first)\n'); return; }
     // The BLE MTU can be small: send in 20-byte pieces.
     var bytes = enc.encode(line + '\n');

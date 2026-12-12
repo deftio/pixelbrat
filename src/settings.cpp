@@ -13,6 +13,7 @@ static const char* NS = "pixelbrat";
 static void defaultsFeatures() {
   Settings d;   // member defaults
   settings.framesize = PB_DEFAULT_FRAMESIZE;
+  settings.stillsize = PB_DEFAULT_STILLSIZE;
   settings.fps = PB_DEFAULT_FPS;
   for (int i = 0; i < pb::C_COUNT; i++) settings.ctl[i] = CTL_UNSET;
   settings.streamOn = true;
@@ -63,7 +64,10 @@ void settingsLoad() {
   settings.cors = prefs.getBool("cors", false);
   settings.ntp = prefs.getBool("ntp", false);
   settings.bleAlways = prefs.getBool("bleon", false);
-  settings.framesize = prefs.getUChar("fsize", PB_DEFAULT_FRAMESIZE);
+  // "vsize"/"ssize" replace 0.1.0's single "fsize" (VGA by default), so cameras move to the new
+  // defaults: video HD, photos UXGA.
+  settings.framesize = prefs.getUChar("vsize", PB_DEFAULT_FRAMESIZE);
+  settings.stillsize = prefs.getUChar("ssize", PB_DEFAULT_STILLSIZE);
   settings.fps = prefs.getUChar("fps", PB_DEFAULT_FPS);
   settings.streamOn = prefs.getBool("stream", true);
   if (prefs.isKey("ctl") && prefs.getBytesLength("ctl") == sizeof(settings.ctl)) prefs.getBytes("ctl", settings.ctl, sizeof(settings.ctl));
@@ -89,6 +93,7 @@ void settingsLoad() {
 
   if (!settingsNameValid(settings.name.c_str())) settings.name = PB_HOSTNAME;
   if (settings.framesize > 21) settings.framesize = PB_DEFAULT_FRAMESIZE;
+  if (settings.stillsize > 21) settings.stillsize = PB_DEFAULT_STILLSIZE;
   if (settings.fps > 60) settings.fps = PB_DEFAULT_FPS;
   if (settings.mAction > MA_CLIP) settings.mAction = MA_EVENT;
   if (settings.mIntervalMs < 50) settings.mIntervalMs = 50;
@@ -101,7 +106,9 @@ void settingsSave() {
   prefs.putBool("cors", settings.cors);
   prefs.putBool("ntp", settings.ntp);
   prefs.putBool("bleon", settings.bleAlways);
-  prefs.putUChar("fsize", settings.framesize);
+  prefs.putUChar("vsize", settings.framesize);
+  prefs.putUChar("ssize", settings.stillsize);
+  if (prefs.isKey("fsize")) prefs.remove("fsize");
   prefs.putUChar("fps", settings.fps);
   prefs.putBool("stream", settings.streamOn);
   prefs.putBytes("ctl", settings.ctl, sizeof(settings.ctl));

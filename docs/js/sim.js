@@ -21,7 +21,7 @@
     opts = opts || {};
     var bootMs = Date.now();
     var listeners = {};
-    var res = byName('VGA');
+    var res = byName('HD'), still = byName('UXGA');   // video and photo sizes (the firmware's defaults)
     var cam = { fps: 15, ctl: {} };
     D.controls.forEach(function (c) { cam.ctl[c.name] = c.def; });
     var cfg = { name: 'pixelbrat', ap_fallback: true, cors: false, ntp: false, auth: false, stream_enabled: true };
@@ -128,11 +128,21 @@
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); ctx.stroke();
     }
 
-    function setSize() {
-      // Draw at most 1280 wide: the demo is about the app, not about filling memory.
-      var s = Math.min(1, 1280 / res.w);
-      canvas.width = Math.round(res.w * s);
-      canvas.height = Math.round(res.h * s);
+    function setSize(r, most) {
+      // Draw video at most 1280 wide: the demo is about the app, not about filling memory.
+      r = r || res;
+      var s = Math.min(1, (most || 1280) / r.w);
+      canvas.width = Math.round(r.w * s);
+      canvas.height = Math.round(r.h * s);
+    }
+    // A photo at the photo size, as the camera switches its sensor for one: draw the scene at that
+    // size (up to 1600 wide), encode it, and go back to the video size.
+    function photo() {
+      if (still === res || rec) return jpeg();   // while recording, photos come at the video size
+      setSize(still, 1600); draw(Date.now());
+      var p = jpeg();
+      setSize(); draw(Date.now());
+      return p;
     }
 
     function tick() {
@@ -170,7 +180,7 @@
         var n = ++tl.shots, dir = tl.dir;
         tl.next += tl.interval_ms;
         if (tl.next < now) { tl.skipped += Math.floor((now - tl.next) / tl.interval_ms) + 1; tl.next = now + tl.interval_ms; }
-        jpeg().then(function (b) { save(dir + '/frame_' + ('0000' + n).slice(-5) + '.jpg', b); });
+        (rec ? jpeg() : photo()).then(function (b) { save(dir + '/frame_' + ('0000' + n).slice(-5) + '.jpg', b); });   // photos at the photo size, as the camera
         emit('timelapse', tlJson());
         if ((tl.count && tl.shots >= tl.count) || (tl.duration_s && now - tl.start >= tl.duration_s * 1000)) timelapseStop('done');
       }
@@ -286,7 +296,7 @@
     function resJson(r) { return r ? { index: r.index, name: r.name, width: r.w, height: r.h } : null; }
     function storageJson() {
       var u = usedBytes();
-      return { supported: true, present: true, mounted: true, interface: board.sd, card: 'SDHC', total_bytes: TOTAL, used_bytes: u, free_bytes: TOTAL - u };
+      return { supported: true, formatting: false, format_error: '', present: true, mounted: true, interface: board.sd, card: 'SDHC', total_bytes: TOTAL, used_bytes: u, free_bytes: TOTAL - u };
     }
     function info() {
       return { device: 'pixelbrat', name: cfg.name, id: 'pixelbrat-5e1f00', firmware: D.version, built: 'simulated', simulated: true,
@@ -308,7 +318,7 @@
     }
     function status() {
       return { name: cfg.name, uptime_s: uptime(), time: Math.floor(Date.now() / 1000),
-        camera: { ok: true, sensor: 'OV2640', resolution: res.name, width: res.w, height: res.h, fps_target: cam.fps, fps: +fpsMeasured.toFixed(1), quality: cam.ctl.quality, seq: frameSeq },
+        camera: { ok: true, sensor: 'OV2640', resolution: res.name, width: res.w, height: res.h, still_resolution: still.name, still_width: still.w, still_height: still.h, fps_target: cam.fps, fps: +fpsMeasured.toFixed(1), quality: cam.ctl.quality, seq: frameSeq },
         stream: { enabled: cfg.stream_enabled, clients: viewers, fps: viewers ? +fpsMeasured.toFixed(1) : 0 },
         record: { active: !!rec, path: rec ? rec.path : '', seconds: rec ? Math.round((Date.now() - rec.start) / 1000) : 0 },
         timelapse: { active: !!tl, shots: tl ? tl.shots : 0, next_in_ms: tl ? Math.max(0, tl.next - Date.now()) : 0 },
@@ -329,7 +339,7 @@
         network: { rssi: -54, sse_clients: 1, ws_clients: 0, ap_clients: 0 } };
     }
     function cameraJson() {
-      return { ok: true, sensor: 'OV2640', resolution: resJson(res), fps_target: cam.fps,
+      return { ok: true, sensor: 'OV2640', resolution: resJson(res), still_resolution: resJson(still), fps_target: cam.fps,
         controls: D.controls.map(function (c) {
           var o = { name: c.name, label: c.label, group: c.group, kind: c.kind, min: c.min, max: c.max, default: c.def, value: cam.ctl[c.name], unit: c.unit, help: c.help };
           if (c.options) o.options = c.options;
@@ -339,7 +349,7 @@
     function configJson() {
       return { name: cfg.name, hostname: cfg.name + '.local', board: board.name, board_default: boards[0].name, wifi_ssid: 'demo-network',
         ap_fallback: cfg.ap_fallback, ap_ssid: 'pixelbrat-5e1f00', auth: cfg.auth, cors: cfg.cors, ntp: cfg.ntp, stream_enabled: cfg.stream_enabled,
-        record_fps: 0, timelapse: { interval_ms: 5000, count: 0, duration_s: 0 }, boot_count: 1 };
+        record_fps: 0, timelapse: { interval_ms: 5000, count: 0, duration_s: 0 }, boot_count: 1, last_restart: 'power on' };
     }
     function helpJson(topic) {
       if (!topic) return { commands: D.help.filter(function (h) { return h.topic.indexOf(' ') < 0; }).map(function (h) { return { name: h.topic, summary: h.summary }; }) };
@@ -370,6 +380,12 @@
         if (!r) return 'unknown resolution "' + value + '": try cam resolution list';
         if (!supported(r)) return r.w + 'x' + r.h + ' is larger than the OV2640 supports';
         res = r; setSize(); return '';
+      }
+      if (key === 'still_resolution') {
+        var sr = parseRes(value);
+        if (!sr) return 'unknown resolution "' + value + '": try cam resolution list';
+        if (!supported(sr)) return sr.w + 'x' + sr.h + ' is larger than the OV2640 supports';
+        still = sr; return '';
       }
       if (key === 'fps') {
         if (!/^\d+$/.test(String(value)) || +value > 60) return 'fps must be 0 (as fast as possible) to 60';
@@ -441,20 +457,21 @@
           var rv = Array.isArray(body.resolution) ? body.resolution.join('x') : body.resolution, e0 = apply('resolution', rv);
           if (e0) { errors.resolution = e0; any = true; }
         }
-        Object.keys(body).forEach(function (k) { if (k === 'resolution') return; var e = apply(k, body[k] === true ? 'on' : body[k] === false ? 'off' : body[k]); if (e) { errors[k] = e; any = true; } });
+        if (body.resolution !== undefined && !errors.resolution) announce('cam resolution video ' + (Array.isArray(body.resolution) ? body.resolution.join(' ') : body.resolution));
+        Object.keys(body).forEach(function (k) { if (k === 'resolution') return; var v = body[k] === true ? 'on' : body[k] === false ? 'off' : body[k], e = apply(k, v); if (e) { errors[k] = e; any = true; } else announce(k === 'still_resolution' ? 'cam resolution photo ' + v : 'cam ' + k + ' ' + v); });
         return Promise.resolve({ status: any ? 400 : 200, data: { ok: !any, errors: errors, camera: cameraJson() } });
       }
-      if (G && path === '/api/resolutions') return ok({ current: resJson(res), max: resJson(byName('UXGA')), resolutions: D.resolutions.filter(supported).map(resJson) });
+      if (G && path === '/api/resolutions') return ok({ current: resJson(res), still: resJson(still), max: resJson(byName('UXGA')), resolutions: D.resolutions.filter(supported).map(resJson) });
       if (G && path === '/api/framerates') return ok({ target: cam.fps, measured: +fpsMeasured.toFixed(2), min: 0, max: 60, max_achievable: 'unknown',
         note: 'the target is a cap; what you get depends on resolution, quality, light and the network', presets: [0, 1, 2, 5, 10, 15, 20, 25, 30] });
       if (G && path === '/api/stream') return ok({ url: null, simulated: true, port: 81, enabled: cfg.stream_enabled, clients: viewers, max_clients: 4 });
       if (G && path === '/capture') {
-        var seq = frameSeq;
-        return jpeg().then(function (b) {
+        var seq = frameSeq, isStill = q.still !== '0', size = isStill ? still.w + 'x' + still.h : canvas.width + 'x' + canvas.height;
+        return (isStill ? photo() : jpeg()).then(function (b) {
           var saved = '';
           if (q.save === '1') { saved = '/photos/' + stamp() + '.jpg'; save(saved, b); }
           return { status: 200, blob: b, headers: { 'X-Frame-Seq': String(seq), 'X-Timestamp': (Date.now() / 1000).toFixed(6), 'X-Saved-Path': saved,
-            'X-Frame-Size': canvas.width + 'x' + canvas.height } };
+            'X-Frame-Size': size } };
         });
       }
       if (G && path === '/api/storage') return ok(storageJson());
@@ -468,22 +485,22 @@
         var fp = normPath(decodeURIComponent(path.slice(6)));
         if (G) return files[fp] ? Promise.resolve({ status: 200, blob: files[fp].blob }) : err(404, 'not found');
         if (method === 'DELETE') {
-          if (files[fp]) { delete files[fp]; emit('storage', storageJson()); return ok({ ok: true }); }
+          if (files[fp]) { delete files[fp]; emit('storage', storageJson()); announce('fs rm ' + fp); return ok({ ok: true }); }
           if (dirs[fp] && fp !== '/') { if ((listDir(fp) || []).length) return err(400, 'directory not empty'); delete dirs[fp]; return ok({ ok: true }); }
           return err(404, 'not found');
         }
       }
       if (G && path === '/api/record') return ok(recJson());
       if (P && path === '/api/record') {
-        if (body.action === 'start') { var e1 = recordStart(+body.seconds || 0, +body.fps || 0); if (e1) return err(409, e1); }
-        else if (body.action === 'stop') recordStop('stopped');
+        if (body.action === 'start') { var e1 = recordStart(+body.seconds || 0, +body.fps || 0); if (e1) return err(409, e1); announce('record start ' + (+body.seconds || 0) + ' ' + (+body.fps || 0)); }
+        else if (body.action === 'stop') { recordStop('stopped'); announce('record stop'); }
         else return err(400, 'action must be start or stop');
         return ok({ ok: true, record: recJson() });
       }
       if (G && path === '/api/timelapse') return ok(tlJson());
       if (P && path === '/api/timelapse') {
-        if (body.action === 'start') { var e2 = timelapseStart(body); if (e2) return err(409, e2); }
-        else if (body.action === 'stop') timelapseStop('stopped');
+        if (body.action === 'start') { var e2 = timelapseStart(body); if (e2) return err(409, e2); announce('timelapse start ' + (body.interval_ms || '') + ' ' + (body.count || 0) + ' ' + (body.duration_s || 0)); }
+        else if (body.action === 'stop') { timelapseStop('stopped'); announce('timelapse stop'); }
         else return err(400, 'action must be start or stop');
         return ok({ ok: true, timelapse: tlJson() });
       }
@@ -492,6 +509,7 @@
         ['enabled', 'threshold', 'area', 'cooldown_s', 'interval_ms', 'action', 'clip_s'].forEach(function (k) { if (body[k] !== undefined) motion[k] = body[k]; });
         if (body.roi !== undefined) motion.roi = body.roi || [0, 0, 1, 1];
         if (body.enabled !== undefined) { motion.bg = null; motion.warm = 0; }
+        announce('changed motion detection (motion status)');
         return ok({ ok: true, motion: motionJson() });
       }
       if (G && path === '/api/wifi') return ok({ state: 'connected', ssid: 'demo-network', connected: true, ip: '192.168.1.42', rssi: -54, last_error: '', channel: 6,
@@ -502,15 +520,19 @@
       if (P && path === '/api/config') {
         ['ap_fallback', 'cors', 'ntp'].forEach(function (k) { if (typeof body[k] === 'boolean') cfg[k] = body[k]; });
         if (body.name) cfg.name = body.name;
+        announce('changed settings (config show)');
         return ok({ ok: true, config: configJson() });
       }
       if (P && path === '/api/time') return ok({ ok: true, epoch: Math.floor(Date.now() / 1000) });
       if (G && path === '/api/help') return ok(helpJson(q.topic || ''));
-      if (P && path === '/api/cli') return ok({ ok: true, cmd: body.cmd, output: cli(body.cmd || '') });
+      if (P && path === '/api/cli') return announce(body.cmd || ''), ok({ ok: true, cmd: body.cmd, output: cli(body.cmd || '') });
       return err(404, 'no such endpoint: see GET /api');
     }
 
     // ---------------- console ----------------
+
+    // As the camera: tell the open consoles what another app changed (src/cli.cpp, cliAnnounce).
+    function announce(what) { emit('console', 'web (this browser): ' + what); }
 
     function cli(line) {
       var argv = tokenize(line), out = [];
@@ -609,6 +631,15 @@
           if (a1 === 'stat' && argv[2]) { var f2 = files[normPath(argv[2])]; p(f2 ? argv[2] + ': ' + fmtBytes(f2.size) : dirs[normPath(argv[2])] ? argv[2] + ': directory' : 'not found'); break; }
           if (a1 === 'mount') { p('mounted'); break; }
           if (a1 === 'unmount') { p('the demo card stays in'); break; }
+          if (a1 === 'format') {
+            if ((argv[2] || '').toLowerCase() !== 'yes') { p('fs format erases everything on the card and makes it FAT32 (exFAT cards included; the camera'); p('cannot read exFAT). Recording and timelapse stop. To go ahead: fs format yes'); break; }
+            Object.keys(files).forEach(function (k) { delete files[k]; });
+            Object.keys(dirs).forEach(function (k) { if (k !== '/') delete dirs[k]; });
+            ['/photos', '/videos', '/timelapse', '/motion'].forEach(function (d) { dirs[d] = 1; });
+            emit('storage', storageJson());
+            p('formatting the SD card (a large card takes up to a minute); fs info shows when it is done');
+            break;
+          }
           usage('fs'); break;
         case 'wifi':
           if (!a1 || a1 === 'status') { p('  wifi     connected to "demo-network", 192.168.1.42 (-54 dBm)  http://' + cfg.name + '.local/'); p('  fallback access point ' + (cfg.ap_fallback ? 'on' : 'off')); }
@@ -632,16 +663,23 @@
 
     function camCmd(a, p, usage) {
       var sub = (a[0] || 'status').toLowerCase(), e;
-      if (sub === 'status') { p('OV2640 ' + res.name + ' ' + res.w + 'x' + res.h + ', quality ' + cam.ctl.quality + ', fps target ' + cam.fps + ', measured ' + fpsMeasured.toFixed(1)); return; }
+      function both() {
+        p('video  ' + res.w + 'x' + res.h + ' ' + res.name + '  (stream, recording, motion)      cam resolution video <size>');
+        p('photo  ' + still.w + 'x' + still.h + ' ' + still.name + '  (capture, Bluetooth, timelapse)  cam resolution photo <size>');
+      }
+      if (sub === 'status') { p('OV2640, quality ' + cam.ctl.quality + ', fps target ' + cam.fps + ', measured ' + fpsMeasured.toFixed(1)); both(); return; }
       if (sub === 'info') { p('sensor OV2640, pid 0x0026'); p('max resolution 1600x1200 UXGA'); p('formats: jpeg'); return; }
       if (sub === 'resolutions' || (sub === 'resolution' && (a[1] || '').toLowerCase() === 'list')) {
-        p('OV2640 supports:');
-        D.resolutions.filter(supported).forEach(function (r) { p('  ' + (r === res ? '*' : ' ') + ' ' + pad(String(r.w), 4, true) + ' x ' + pad(String(r.h), 4) + ' ' + r.name); });
+        p('OV2640 supports (v = video, p = photos):');
+        D.resolutions.filter(supported).forEach(function (r) { p('  ' + (r === res ? 'v' : ' ') + (r === still ? 'p' : ' ') + ' ' + pad(String(r.w), 4, true) + ' x ' + pad(String(r.h), 4) + ' ' + r.name); });
         return;
       }
       if (sub === 'resolution') {
-        if (a[1]) { e = apply('resolution', a.slice(1).join(' ')); if (e) { p(e); return; } }
-        p('resolution ' + res.w + 'x' + res.h + ' ' + res.name); return;
+        var which = (a[1] || '').toLowerCase(), key = 'resolution', from = 1;
+        if (which === 'video') from = 2;
+        else if (which === 'photo' || which === 'still') { from = 2; key = 'still_resolution'; }
+        if (a[from]) { e = apply(key, a.slice(from).join(' ')); if (e) { p(e); return; } }
+        both(); return;
       }
       if (sub === 'formats') { p('jpeg (straight from the sensor; no re-encoding on the device)'); return; }
       if (sub === 'fps') {
@@ -650,8 +688,8 @@
         p('fps target ' + cam.fps + ', measured ' + fpsMeasured.toFixed(1)); return;
       }
       if (sub === 'controls') { D.controls.forEach(function (c) { p(ctlLine(c)); }); return; }
-      if (sub === 'capture') { p('frame ' + frameSeq + ': ' + canvas.width + 'x' + canvas.height + ', about ' + fmtBytes(bytesAvg)); if ((a[1] || '') === 'save') { var path = '/photos/' + stamp() + '.jpg'; jpeg().then(function (b) { save(path, b); }); p('saved ' + path); } return; }
-      if (sub === 'reset') { D.controls.forEach(function (c) { cam.ctl[c.name] = c.def; }); res = byName('VGA'); cam.fps = 15; setSize(); p('camera settings restored to defaults'); return; }
+      if (sub === 'capture') { p('frame ' + frameSeq + ': ' + still.w + 'x' + still.h + ' (photo resolution), about ' + fmtBytes(Math.round(still.w * still.h * 0.12))); if ((a[1] || '') === 'save') { var path = '/photos/' + stamp() + '.jpg'; photo().then(function (b) { save(path, b); }); p('saved ' + path); } return; }
+      if (sub === 'reset') { D.controls.forEach(function (c) { cam.ctl[c.name] = c.def; }); res = byName('HD'); still = byName('UXGA'); cam.fps = 15; setSize(); p('camera settings restored to defaults'); return; }
       var c = ctlDef(sub);
       if (!c) { p('unknown: cam ' + sub); usage('cam'); return; }
       if (a[1] !== undefined) { e = apply(c.name, a[1]); if (e) { p(e); return; } }

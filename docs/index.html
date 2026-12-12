@@ -137,7 +137,7 @@
     <div class="ps_card_head"><h2 id="build-h">Build one</h2></div>
     <div class="ps_card_body">
       <ol class="ps_steps">
-        <li><b>Get a board</b> from the table, and a microSD card (FAT32 or exFAT) if you want to record on the camera.</li>
+        <li><b>Get a board</b> from the table, and a microSD card formatted FAT32 if you want to record on the camera.</li>
         <li><b>Install <a href="https://platformio.org/install/cli">PlatformIO</a></b>, then flash:
           <pre>git clone https://github.com/deftio/pixelbrat
 cd pixelbrat
@@ -191,12 +191,12 @@ pio run -e xiao-esp32s3-sense -t upload    # or esp32s3-eye, freenove-esp32s3-ca
 curl http://pixelbrat.local/api/capabilities
 
 # a fresh photo, and one saved to the SD card
-curl -o shot.jpg "http://pixelbrat.local/capture?fresh=1"
+curl -o shot.jpg "http://pixelbrat.local/capture"
 curl -o shot.jpg "http://pixelbrat.local/capture?save=1"
 
 # change settings
 curl -X POST -H 'Content-Type: application/json' \
-  -d '{"resolution":"SVGA","quality":85,"fps":10}' \
+  -d '{"resolution":"HD","still_resolution":"UXGA","quality":85,"fps":10}' \
   http://pixelbrat.local/api/camera</pre>
         </div>
         <div>

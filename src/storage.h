@@ -35,3 +35,9 @@ bool storageStat(const char* path, bool& isDir, uint64_t& size);
 // Lists a directory into w as {"path","entries":[{name,dir,size}],"total","offset"}.
 bool storageList(const char* path, int offset, int limit, pb::JsonWriter& w, String& err);
 void storageJson(pb::JsonWriter& w);   // GET /api/storage
+
+// Erase the card and make it FAT32 (or FAT16 when small), in a task: a large card takes up to a
+// minute. Recording and timelapse stop first; the card mounts again when it is done.
+bool storageFormatStart(String& err);
+bool storageFormatting();
+const char* storageFormatError();      // why the last format failed, "" if it did not

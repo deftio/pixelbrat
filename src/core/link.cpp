@@ -6,6 +6,23 @@
 
 namespace pb {
 
+const char* resetReasonText(int reason) {
+  switch (reason) {
+    case 1: return "power on";
+    case 2: return "reset pin";
+    case 3: return "restart (reboot, update or settings)";
+    case 4: return "crash (panic)";
+    case 5: return "crash (interrupt watchdog)";
+    case 6: return "crash (task watchdog)";
+    case 7: return "crash (watchdog)";
+    case 8: return "wake from deep sleep";
+    case 9: return "power dip (brownout): check the supply and cable";
+    case 10: return "SDIO reset";
+    case 0: return "unknown (a reset over USB, as when flashing, reads this way)";
+    default: return "unknown";
+  }
+}
+
 const char* wifiReasonText(int reason) {
   switch (reason) {
     case 0: return "";

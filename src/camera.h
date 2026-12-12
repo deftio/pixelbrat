@@ -59,14 +59,22 @@ void cameraSetFloorFps(int fps);
 void cameraPoke(uint32_t ms = 3000);
 
 // Settings (apply at once; caller saves). Return false with a reason on error.
-int cameraFramesize();
+// Two resolutions: video (the stream, recording, motion) and photos (stills: /capture,
+// `cam capture`, Bluetooth photos, timelapse). The sensor makes one size at a time, so a photo
+// at another size switches the sensor for a frame or two and back; while recording, photos come
+// at the video size (an AVI's frames all have one size).
+int cameraFramesize();               // video
 bool cameraSetFramesize(int index, String& err);
+int cameraStillFramesize();          // photos (the saved choice, within what the sensor offers)
+bool cameraSetStillFramesize(int index, String& err);
+// A fresh photo at the photo size (up to ~3 s), or at the video size while recording.
+FrameRef cameraCaptureStill(String& err);
 int cameraFpsTarget();
 void cameraSetFpsTarget(int fps);
 bool cameraControlSupported(pb::ControlId id);
 int cameraGetControl(pb::ControlId id);
 bool cameraSetControl(pb::ControlId id, int value, String& err);
-void cameraResetDefaults();          // every control to its default, VGA, 15 fps
+void cameraResetDefaults();          // every control to its default; video HD, photos UXGA (or the largest), 15 fps
 
 struct CameraStats {
   uint32_t frames = 0;               // taken from the driver

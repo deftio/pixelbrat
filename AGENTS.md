@@ -47,6 +47,7 @@ with a test that fails without it. CI runs `make test` only; run `make build` yo
 | `web/index.html` | The camera's page: a bootstrap that loads `/bitwrench.js`, `/js/filters.js` and `/js/app.js`. Embedded with those files and `docs/img/logo.svg` by `tools/embed_web.py` (gzip, `include/web_assets.h`) |
 | `docs/js/app.js` | **The web app**, one file for the camera and the demo. Transports: `deviceTransport` (fetch, EventSource, WebSocket) and `simTransport` (`docs/js/sim.js`). It uses only the public API |
 | `docs/js/filters.js` | The browser filters (UMD; `require`-able in Node for tests) |
+| `docs/js/term.js` | The console view for the web app's Terminal and the Connect page: whole rows, terminal scrolling, `ESC[2K` and `# ` notes. Embedded in the firmware with app.js |
 | `docs/js/sim.js` | The simulated camera: the HTTP API, events and console, in the browser |
 | `docs/js/device-data.js`, `docs/reference.html` (between the GENERATED markers) | **Generated** by `tools/export_device_data.py` from `src/core/*.cpp`. Never edit by hand; `make data` |
 | `docs/` | The website, no build step: `index`, `demo`, `setup`, `reference`, `docs` (renders README.md with quikdown), `404`; `site.js` (theme, styles as `bw.css` data); `js/`; `img/`; `vendor/` |
@@ -85,6 +86,8 @@ with a test that fails without it. CI runs `make test` only; run `make build` yo
   (the app) and `ps_` (the website).
 - **Dark is the default theme** (`bw_theme_alt` on `<html>`, light is the toggle, stored as `pb-theme`). Theme
   seeds live in `docs/site.js` and `docs/js/app.js`.
+- **Announce changes.** A web handler that changes something calls `announce(r, ...)` with the matching console
+  command, and so does the simulator (`announce()` in `docs/js/sim.js`); a test checks.
 - **Keep in step:** routes (`src/core/routes.cpp` ↔ `src/net.cpp` handlers ↔ `tools/mock_device.js` ↔
   `docs/js/sim.js`); console commands (`src/cli.cpp` ↔ `src/core/help.cpp`); BLE UUIDs (`src/ble.cpp` ↔
   `docs/js/setup.js` ↔ `docs/reference.html`); JSON shapes (`src/device.cpp`, `src/jobs.cpp`, `src/net.cpp` ↔ the
@@ -99,7 +102,9 @@ with a test that fails without it. CI runs `make test` only; run `make build` yo
 - Arduino-ESP32 2.0.x (IDF 4.4), via `platform = espressif32@7.0.0`. BLE is Bluedroid (`std::string` values).
 - **Bluetooth needs WiFi modem sleep** (IDF aborts in `coex_core_enable` otherwise), and modem sleep made WiFi
   replies 300 to 500 ms on a XIAO. So WiFi runs without it, and `bleStart()` turns it on just before Bluetooth
-  starts; Bluetooth then stays on until restart (Bluedroid does not restart cleanly). A test checks the order.
+  starts. `bleStop()` switches Bluetooth off (and modem sleep with it) once WiFi has been up and Bluetooth idle for
+  `BLE_IDLE_OFF_MS`; Bluedroid frees its memory and cannot start twice in one boot, so asking for Bluetooth after
+  that restarts the camera (an `RTC_NOINIT` flag starts it at boot). A test checks the order.
 - The XIAO's SD chip select (GPIO 21) is also its user LED: the LED is driven only when no card is mounted.
 - `camera_fb_t` buffers go back to the driver at once: frames are copied into the slots, then released.
 - A sensor's maximum resolution decides `cameraResolutionSupported()`; the frame buffers are sized for it at

@@ -2,6 +2,7 @@
 
 #include <WiFi.h>
 #include <esp_chip_info.h>
+#include <esp_system.h>
 #include <esp_heap_caps.h>
 #include <esp_idf_version.h>
 #include <sys/time.h>
@@ -13,6 +14,7 @@
 #include "config.h"
 #include "core/help.h"
 #include "core/json.h"
+#include "core/link.h"
 #include "core/paths.h"
 #include "core/resolutions.h"
 #include "core/routes.h"
@@ -105,7 +107,8 @@ void deviceLog(const char* fmt, ...) {
 
 static bool ledUsable() {
   if (board->led < 0) return false;
-  return !(board->ledSharedWithSd && storageMounted());   // then the pin is the card's chip select
+  // On the XIAO the LED pin is the card's chip select: hands off while a card is mounted or formatting.
+  return !(board->ledSharedWithSd && (storageMounted() || storageFormatting()));
 }
 
 static void ledSet(bool on) {
@@ -169,6 +172,11 @@ bool deviceApplyCamera(const char* key, const char* value, String& err) {
     const Resolution* r = resParse(value);
     if (!r) { err = String("unknown resolution \"") + value + "\": try cam resolution list"; return false; }
     return cameraSetFramesize(r->index, err);
+  }
+  if (!strcasecmp(key, "still_resolution")) {
+    const Resolution* r = resParse(value);
+    if (!r) { err = String("unknown resolution \"") + value + "\": try cam resolution list"; return false; }
+    return cameraSetStillFramesize(r->index, err);
   }
   if (!strcasecmp(key, "fps")) {
     char* end;
@@ -302,6 +310,7 @@ std::string deviceStatusJson() {
   JsonWriter w;
   CameraStats cs = cameraStats();
   const Resolution* r = resByIndex(cameraFramesize());
+  const Resolution* sr = resByIndex(cameraStillFramesize());
   int64_t epoch = deviceEpoch();
   w.beginObject().kv("name", settings.name.c_str()).kv("uptime_s", deviceUptimeS());
   if (clockValid(epoch)) w.kv("time", (long long)epoch);
@@ -312,6 +321,9 @@ std::string deviceStatusJson() {
       .kv("resolution", r ? r->name : "unknown")
       .kv("width", r ? (int)r->w : 0)
       .kv("height", r ? (int)r->h : 0)
+      .kv("still_resolution", sr ? sr->name : "unknown")
+      .kv("still_width", sr ? (int)sr->w : 0)
+      .kv("still_height", sr ? (int)sr->h : 0)
       .kv("fps_target", cameraFpsTarget())
       .kvReal("fps", cs.fps, 1)
       .kv("quality", cameraGetControl(C_QUALITY))
@@ -393,8 +405,10 @@ std::string deviceCameraJson() {
   uint16_t pid = cameraPid();
   w.beginObject().kv("ok", cameraOk()).kv("sensor", cameraSensorName());
   if (!cameraOk()) w.kv("error", cameraError());
-  w.key("resolution");
+  w.key("resolution");   // video: the stream and recording
   resolutionJson(w, cameraFramesize());
+  w.key("still_resolution");   // photos: /capture, cam capture, Bluetooth, timelapse
+  resolutionJson(w, cameraStillFramesize());
   w.kv("fps_target", cameraFpsTarget()).key("controls").beginArray();
   for (int i = 0; i < C_COUNT; i++) {
     if (!cameraControlSupported((ControlId)i)) continue;
@@ -430,6 +444,8 @@ std::string deviceResolutionsJson() {
   JsonWriter w;
   w.beginObject().key("current");
   resolutionJson(w, cameraFramesize());
+  w.key("still");
+  resolutionJson(w, cameraStillFramesize());
   w.key("max");
   resolutionJson(w, cameraMaxFramesize());
   w.key("resolutions").beginArray();
@@ -477,6 +493,7 @@ std::string deviceConfigJson() {
       .kv("duration_s", settings.tlDuration)
       .endObject()
       .kv("boot_count", settings.bootCount)
+      .kv("last_restart", pb::resetReasonText((int)esp_reset_reason()))
       .endObject();
   return w.text();
 }

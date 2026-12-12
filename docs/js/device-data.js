@@ -63,9 +63,9 @@
     {
      "topic": "cam",
      "summary": "camera: info, resolution, fps, quality, controls, capture",
-     "usage": "cam info | status | resolutions | formats | controls\ncam resolution [list | <w> <h> | <name>]\ncam fps [list | <n> | 0]\ncam quality [1-100]\ncam <control> [value]\ncam capture [save]\ncam reset",
+     "usage": "cam info | status | resolutions | formats | controls\ncam resolution [video | photo] [list | <w> <h> | <name>]\ncam fps [list | <n> | 0]\ncam quality [1-100]\ncam <control> [value]\ncam capture [save]\ncam reset",
      "details": "Changes apply at once and are saved (see config). Controls depend on the sensor: `cam controls`\nlists the ones this camera has, with ranges, defaults and current values.",
-     "example": "cam resolution 640 480\ncam quality 80\ncam exposure_auto off\ncam exposure 300"
+     "example": "cam resolution video HD\ncam resolution photo UXGA\ncam quality 80\ncam exposure_auto off"
     },
     {
      "topic": "cam info",
@@ -76,17 +76,17 @@
     },
     {
      "topic": "cam status",
-     "summary": "current resolution, fps target and measured, quality, frame counters",
+     "summary": "video and photo resolutions, fps target and measured, quality, frame counters",
      "usage": "cam status",
      "details": "",
      "example": ""
     },
     {
      "topic": "cam resolution",
-     "summary": "set or query the capture resolution",
-     "usage": "cam resolution\ncam resolution list\ncam resolution <width> <height>\ncam resolution <name>",
-     "details": "Use \"cam resolution list\" to display resolutions supported by the installed camera.\nNames are the driver's: QQVGA, QVGA, VGA, SVGA, XGA, HD, SXGA, UXGA, ...",
-     "example": "cam resolution 640 480\ncam resolution svga"
+     "summary": "show or set the video and photo resolutions",
+     "usage": "cam resolution\ncam resolution list\ncam resolution video <name | width height>\ncam resolution photo <name | width height>",
+     "details": "Two sizes. Video is the stream, recording and motion detection (default HD 1280x720). Photo is\nevery still: GET /capture, cam capture, Bluetooth photos and timelapse (default UXGA 1600x1200,\nor the sensor's largest if it is smaller). The sensor makes one size at a time, so a photo at\nanother size switches it for a moment (the stream shows a frame or two at that size); while\nrecording, photos come at the video size. Without video or photo, a size sets the video.\n\"cam resolution list\" shows what the installed sensor supports. Names are the driver's: QVGA,\nVGA, SVGA, XGA, HD, SXGA, UXGA, FHD, QXGA, ...",
+     "example": "cam resolution video HD\ncam resolution photo UXGA\ncam resolution photo 2048 1536"
     },
     {
      "topic": "cam resolutions",
@@ -125,9 +125,9 @@
     },
     {
      "topic": "cam capture",
-     "summary": "take a photo: details, or save it to the SD card",
+     "summary": "take a photo at the photo resolution: details, or save it to the SD card",
      "usage": "cam capture\ncam capture save",
-     "details": "Without `save` it prints the frame's size, sequence number and timestamp. Download photos over\nWiFi with GET /capture.",
+     "details": "Without `save` it prints the photo's size, sequence number and timestamp. Photos use the photo\nresolution (cam resolution photo). Download photos over WiFi with GET /capture.",
      "example": ""
     },
     {
@@ -175,7 +175,7 @@
     {
      "topic": "fs",
      "summary": "files on the SD card: info, ls, stat, rm, mkdir",
-     "usage": "fs info\nfs ls [dir]\nfs stat <path>\nfs rm <path>\nfs mkdir <dir>\nfs mount | unmount",
+     "usage": "fs info\nfs ls [dir]\nfs stat <path>\nfs rm <path>\nfs mkdir <dir>\nfs mount | unmount\nfs format yes",
      "details": "Paths are absolute, like /videos/20261212-120000.avi. rm removes a file or an empty directory.",
      "example": "fs ls /timelapse"
     },
@@ -185,6 +185,13 @@
      "usage": "fs info",
      "details": "",
      "example": ""
+    },
+    {
+     "topic": "fs format",
+     "summary": "erase the card and make it FAT32 (needs trust)",
+     "usage": "fs format yes",
+     "details": "Erases everything on the card. The camera reads FAT32 (FAT16 on small cards) but not exFAT, the\nformat cards over 32 GB come in: this makes any card usable. Recording and timelapse stop first; a\nlarge card takes up to a minute, and fs info shows when it is done. Over the web it needs trust\n(see help auth).",
+     "example": "fs format yes"
     },
     {
      "topic": "wifi",
@@ -197,7 +204,7 @@
      "topic": "ble",
      "summary": "Bluetooth: on or off, the WiFi setup window, always on",
      "usage": "ble status\nble open | close\nble always on | off",
-     "details": "Bluetooth carries WiFi setup, photos and a console, under the device name (see name).\nIt slows WiFi while it is on (the radio has to share), so by default it starts only when needed:\nno WiFi saved, WiFi out of reach for 20 seconds, `ble open` or a long press on BOOT. Once on, it\nstays on until the next restart. `ble always on` keeps it on from boot, for photos and the console\nover Bluetooth at any time.\nWiFi credentials are accepted over Bluetooth only while the setup window is open: no WiFi saved,\nWiFi down, 5 minutes after boot, or 5 minutes after `ble open` / a long press on BOOT.",
+     "details": "Bluetooth carries WiFi setup, photos and a console, under the device name (see name).\nIt slows WiFi while it is on (the radio has to share), so by default it starts only when needed:\nno WiFi saved, WiFi out of reach for 20 seconds, `ble open` or a long press on BOOT. It turns\nitself off again once WiFi has been up for 2 minutes with nothing connected over Bluetooth; asking\nfor it after that restarts the camera with it on. `ble always on` keeps it on from boot, for photos\nand the console over Bluetooth at any time.\nWiFi credentials are accepted over Bluetooth only while the setup window is open: no WiFi saved,\nWiFi down, 5 minutes after boot, or 5 minutes after `ble open` / a long press on BOOT.",
      "example": ""
     },
     {
@@ -283,12 +290,12 @@
      "method": "POST",
      "path": "/api/camera",
      "summary": "update camera settings",
-     "params": "JSON: {\"resolution\": \"VGA\" | [640, 480], \"fps\": 15, \"quality\": 80, \"<control>\": <value>, ...}"
+     "params": "JSON: {\"resolution\": \"HD\" | [1280, 720] (video), \"still_resolution\": \"UXGA\" (photos), \"fps\": 15, \"quality\": 80, \"<control>\": <value>, ...}"
     },
     {
      "method": "GET",
      "path": "/api/resolutions",
-     "summary": "resolutions the sensor supports, and the current one",
+     "summary": "resolutions the sensor supports, the video one (current) and the photo one (still)",
      "params": ""
     },
     {
@@ -312,8 +319,8 @@
     {
      "method": "GET",
      "path": "/capture",
-     "summary": "the current JPEG frame (headers carry sequence number and timestamp)",
-     "params": "query: fresh=1 waits for a new frame; save=1 also stores it on the SD card"
+     "summary": "a photo at the photo resolution (headers carry size, sequence number and timestamp)",
+     "params": "query: save=1 also stores it on the SD card; still=0 returns the latest video frame instead (fast; fresh=1 waits for a new one)"
     },
     {
      "method": "GET",

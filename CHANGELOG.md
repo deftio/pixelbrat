@@ -17,7 +17,11 @@ The first release: firmware for ESP32-S3 camera boards, its web app, and the web
   rate target, JPEG quality and every sensor control the driver offers, with ranges, defaults and the controls
   a sensor lacks reported as unsupported. Settings persist in NVS.
 - **Stream:** MJPEG on port 81, up to four viewers, per-viewer frame rate cap, frame number and timestamp per part.
-- **Capture:** `/capture`, fresh or latest, optionally saved to the SD card.
+- **Capture:** `/capture`, a photo at the photo resolution (or the latest video frame), optionally saved to the
+  SD card.
+- **Two resolutions:** video (stream, recording, motion; default HD 1280x720) and photos (`/capture`, Bluetooth,
+  timelapse; default UXGA 1600x1200, or the sensor's largest). `cam resolution video|photo <size>`, two pickers in
+  Live, `still_resolution` in the API.
 - **Recording:** MJPEG AVI to the SD card with a proper index, a time limit and frame rate cap, rolling over at
   1 GB; status events every second.
 - **Timelapse:** interval, count and duration; numbered JPEGs per run.
@@ -31,11 +35,17 @@ The first release: firmware for ESP32-S3 camera boards, its web app, and the web
 - **Bluetooth:** WiFi provisioning service with a setup window, photos (a fresh JPEG in offset-tagged pieces,
   paced by the stack's free buffers, with resend and a CRC-32; about 50 KB/s), and the console over Nordic UART.
   Bluetooth starts only when needed (no WiFi, WiFi out of reach, BOOT, `ble open`) or always (`ble always on`),
-  because it needs WiFi modem sleep, which made WiFi several times slower.
+  because it needs WiFi modem sleep, which made WiFi several times slower. It turns itself off again once WiFi
+  has been up for 2 minutes with nothing connected over it. `uptime` and Diagnostics show why the camera last
+  restarted.
+- **`fs format`** (and Format card in Files): erases the card and makes it FAT32, so exFAT cards (most over
+  32 GB) work. The camera's FAT library has no exFAT, and ESP-IDF offers no switch for it.
 - **WiFi diagnosis:** `wifi status`, `/api/wifi` (`last_error`) and the Bluetooth status say why joining
   failed, in words (network not found, password, weak signal).
 - **Console:** [xelp](https://github.com/deftio/xelp) on USB serial, Bluetooth, the WebSocket and `POST /api/cli`,
-  with detailed help for every command and subcommand.
+  with detailed help for every command and subcommand. Changes made by another app (the web app, a script,
+  the Connect page) are announced in every open console as the matching command. The browser consoles
+  (`docs/js/term.js`) behave like a serial terminal: whole rows, line scrolling, follow the newest line.
 - **Discoverable:** `GET /api/capabilities` reports the detected sensor, its resolutions, controls, storage
   and features, and says "unknown" rather than guessing.
 
@@ -46,8 +56,8 @@ The first release: firmware for ESP32-S3 camera boards, its web app, and the web
 - **Filters** (`docs/js/filters.js`): 34 filters in eight groups, chainable, with presets, a kernel editor,
   histograms and an ASCII view.
 - **Website** on GitHub Pages: home, a demo running the web app on a simulated camera (`docs/js/sim.js`),
-  a Connect page (WiFi setup, photos and a console over Web Bluetooth, the camera's state in one place, and a
-  link to its own app on the network), a connection indicator in the top bar of every page, a reference
+  a Connect page (WiFi setup, photos and a console over Web Bluetooth, the camera's state in one place: which camera, its
+  photo size and its measured frame rates over WiFi and Bluetooth, and a link to its own app on the network), a connection indicator in the top bar of every page, a reference
   generated from the firmware's tables, and the README.
 - **Tools:** `tools/pixelbrat.py` (Python client, standard library only), `tools/mock_device.js` (a pretend
   camera for working on the web app), `tools/export_device_data.py` (the firmware's tables for the website).

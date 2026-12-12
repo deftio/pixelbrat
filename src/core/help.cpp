@@ -27,7 +27,7 @@ const HelpEntry HELP[] = {
 
     {"cam", "camera: info, resolution, fps, quality, controls, capture",
      "cam info | status | resolutions | formats | controls\n"
-     "cam resolution [list | <w> <h> | <name>]\n"
+     "cam resolution [video | photo] [list | <w> <h> | <name>]\n"
      "cam fps [list | <n> | 0]\n"
      "cam quality [1-100]\n"
      "cam <control> [value]\n"
@@ -35,14 +35,19 @@ const HelpEntry HELP[] = {
      "cam reset",
      "Changes apply at once and are saved (see config). Controls depend on the sensor: `cam controls`\n"
      "lists the ones this camera has, with ranges, defaults and current values.",
-     "cam resolution 640 480\ncam quality 80\ncam exposure_auto off\ncam exposure 300"},
+     "cam resolution video HD\ncam resolution photo UXGA\ncam quality 80\ncam exposure_auto off"},
     {"cam info", "sensor model, id, maximum resolution, formats", "cam info", "", ""},
-    {"cam status", "current resolution, fps target and measured, quality, frame counters", "cam status", "", ""},
-    {"cam resolution", "set or query the capture resolution",
-     "cam resolution\ncam resolution list\ncam resolution <width> <height>\ncam resolution <name>",
-     "Use \"cam resolution list\" to display resolutions supported by the installed camera.\n"
-     "Names are the driver's: QQVGA, QVGA, VGA, SVGA, XGA, HD, SXGA, UXGA, ...",
-     "cam resolution 640 480\ncam resolution svga"},
+    {"cam status", "video and photo resolutions, fps target and measured, quality, frame counters", "cam status", "", ""},
+    {"cam resolution", "show or set the video and photo resolutions",
+     "cam resolution\ncam resolution list\ncam resolution video <name | width height>\ncam resolution photo <name | width height>",
+     "Two sizes. Video is the stream, recording and motion detection (default HD 1280x720). Photo is\n"
+     "every still: GET /capture, cam capture, Bluetooth photos and timelapse (default UXGA 1600x1200,\n"
+     "or the sensor's largest if it is smaller). The sensor makes one size at a time, so a photo at\n"
+     "another size switches it for a moment (the stream shows a frame or two at that size); while\n"
+     "recording, photos come at the video size. Without video or photo, a size sets the video.\n"
+     "\"cam resolution list\" shows what the installed sensor supports. Names are the driver's: QVGA,\n"
+     "VGA, SVGA, XGA, HD, SXGA, UXGA, FHD, QXGA, ...",
+     "cam resolution video HD\ncam resolution photo UXGA\ncam resolution photo 2048 1536"},
     {"cam resolutions", "resolutions the installed sensor supports", "cam resolutions", "Same as cam resolution list.",
      ""},
     {"cam formats", "pixel formats delivered (JPEG)", "cam formats",
@@ -56,9 +61,9 @@ const HelpEntry HELP[] = {
      "resolutions can overflow the frame buffer; the driver then drops frames.",
      "cam quality 80"},
     {"cam controls", "every control this sensor supports: range, default, current", "cam controls", "", ""},
-    {"cam capture", "take a photo: details, or save it to the SD card", "cam capture\ncam capture save",
-     "Without `save` it prints the frame's size, sequence number and timestamp. Download photos over\n"
-     "WiFi with GET /capture.",
+    {"cam capture", "take a photo at the photo resolution: details, or save it to the SD card", "cam capture\ncam capture save",
+     "Without `save` it prints the photo's size, sequence number and timestamp. Photos use the photo\n"
+     "resolution (cam resolution photo). Download photos over WiFi with GET /capture.",
      ""},
     {"cam reset", "restore the default camera settings", "cam reset", "", ""},
 
@@ -85,9 +90,14 @@ const HelpEntry HELP[] = {
      "photo (save a JPEG), clip (record a short video). Photo and clip need an SD card.",
      "motion threshold 25\nmotion area 2\nmotion action photo\nmotion enable"},
 
-    {"fs", "files on the SD card: info, ls, stat, rm, mkdir", "fs info\nfs ls [dir]\nfs stat <path>\nfs rm <path>\nfs mkdir <dir>\nfs mount | unmount",
+    {"fs", "files on the SD card: info, ls, stat, rm, mkdir", "fs info\nfs ls [dir]\nfs stat <path>\nfs rm <path>\nfs mkdir <dir>\nfs mount | unmount\nfs format yes",
      "Paths are absolute, like /videos/20261212-120000.avi. rm removes a file or an empty directory.", "fs ls /timelapse"},
     {"fs info", "card present, mounted, type, capacity, used, free", "fs info", "", ""},
+    {"fs format", "erase the card and make it FAT32 (needs trust)", "fs format yes",
+     "Erases everything on the card. The camera reads FAT32 (FAT16 on small cards) but not exFAT, the\n"
+     "format cards over 32 GB come in: this makes any card usable. Recording and timelapse stop first; a\n"
+     "large card takes up to a minute, and fs info shows when it is done. Over the web it needs trust\n"
+     "(see help auth).", "fs format yes"},
 
     {"wifi", "WiFi: status, scan, connect, access point", "wifi status\nwifi scan\nwifi connect <ssid> [password]\nwifi forget\n"
      "wifi ap [on | off]\nwifi ap password <8-63 chars>\nwifi fallback on | off",
@@ -98,9 +108,10 @@ const HelpEntry HELP[] = {
     {"ble", "Bluetooth: on or off, the WiFi setup window, always on", "ble status\nble open | close\nble always on | off",
      "Bluetooth carries WiFi setup, photos and a console, under the device name (see name).\n"
      "It slows WiFi while it is on (the radio has to share), so by default it starts only when needed:\n"
-     "no WiFi saved, WiFi out of reach for 20 seconds, `ble open` or a long press on BOOT. Once on, it\n"
-     "stays on until the next restart. `ble always on` keeps it on from boot, for photos and the console\n"
-     "over Bluetooth at any time.\n"
+     "no WiFi saved, WiFi out of reach for 20 seconds, `ble open` or a long press on BOOT. It turns\n"
+     "itself off again once WiFi has been up for 2 minutes with nothing connected over Bluetooth; asking\n"
+     "for it after that restarts the camera with it on. `ble always on` keeps it on from boot, for photos\n"
+     "and the console over Bluetooth at any time.\n"
      "WiFi credentials are accepted over Bluetooth only while the setup window is open: no WiFi saved,\n"
      "WiFi down, 5 minutes after boot, or 5 minutes after `ble open` / a long press on BOOT.",
      ""},

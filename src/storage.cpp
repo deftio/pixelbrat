@@ -3,9 +3,18 @@
 #include <SD.h>
 #include <SD_MMC.h>
 #include <SPI.h>
+#include <driver/sdmmc_host.h>
+#include <esp_heap_caps.h>
+#include <sdmmc_cmd.h>
+
+#include "diskio_impl.h"
+#include "diskio_sdmmc.h"
+#include "ff.h"
+#include "sd_diskio.h"
 
 #include "core/paths.h"
 #include "device.h"
+#include "cli.h"
 #include "jobs.h"
 
 using namespace pb;
@@ -18,6 +27,8 @@ static uint32_t lastAttempt = 0;
 static bool attempted = false;
 static SemaphoreHandle_t lock;   // mount, unmount and multi-step operations
 static SPIClass* spi = nullptr;
+static volatile bool formatting = false;
+static String formatError;   // why the last format failed, "" if it did not
 
 struct Lock {
   Lock() { xSemaphoreTakeRecursive(lock, portMAX_DELAY); }
@@ -83,6 +94,7 @@ static void publishStorage() {
 
 bool storageMount(String& err) {
   if (!storageConfigured()) { err = "this board has no SD card slot"; return false; }
+  if (formatting) { err = "the card is being formatted"; return false; }
   Lock l;
   if (mounted) return true;
   attempted = true;
@@ -101,7 +113,7 @@ bool storageMount(String& err) {
     if (ok && SD_MMC.cardType() == CARD_NONE) { SD_MMC.end(); ok = false; }
   }
   if (!ok) {
-    err = "no card, or it could not be mounted (FAT32 or exFAT formatted microSD)";
+    err = "no card, or the card is not FAT32 (cards over 32 GB come as exFAT): fs format makes it FAT32, erasing it";
     return false;
   }
   mounted = true;
@@ -134,6 +146,7 @@ void storageWriteFailed(const char* what) {
 
 bool storageEnsureMounted() {
   if (mounted) return true;
+  if (formatting) return false;
   if (!storageConfigured()) return false;
   if (attempted && millis() - lastAttempt < 5000) return false;
   String err;
@@ -251,6 +264,8 @@ bool storageList(const char* path, int offset, int limit, JsonWriter& w, String&
 void storageJson(JsonWriter& w) {
   w.beginObject()
       .kv("supported", storageConfigured())
+      .kv("formatting", (bool)formatting)
+      .kv("format_error", formatError.c_str())
       .kv("present", mounted)   // a card can only be detected by mounting it
       .kv("mounted", mounted)
       .kv("interface", storageInterface())
@@ -260,3 +275,132 @@ void storageJson(JsonWriter& w) {
       .kv("free_bytes", (unsigned long long)(storageTotal() - storageUsed()))
       .endObject();
 }
+
+// ---------------- formatting ----------------
+//
+// FatFs's f_mkfs straight on the card, the same way for SPI and SDMMC: the libraries format
+// only a card that has no filesystem, and SD_MMC would pick 512-byte clusters (slow to format and
+// to use on a large card). With the cluster size left to FatFs, a 64 GB card gets FAT32 with 32 KB
+// clusters. This framework's FatFs has no exFAT (FF_FS_EXFAT 0), so FAT32 is what cards get.
+
+static FRESULT mkfsOn(BYTE pdrv) {
+  char drv[3] = {(char)('0' + pdrv), ':', 0};
+  // The work buffer size the SD libraries' own format paths use (larger multi-block writes are
+  // where the SPI driver is least tested). DMA-capable for the SDMMC driver.
+  size_t len = FF_MAX_SS;
+  void* work = heap_caps_malloc(len, MALLOC_CAP_DMA);
+  if (!work) return FR_NOT_ENOUGH_CORE;
+  FRESULT r = f_mkfs(drv, FM_ANY, 0, work, len);
+  heap_caps_free(work);
+  return r;
+}
+
+static const char* mkfsText(FRESULT r) {
+  switch (r) {
+    case FR_OK: return "";
+    case FR_NOT_READY: return "no card, or the card did not answer";
+    case FR_WRITE_PROTECTED: return "the card is write-protected";
+    case FR_DISK_ERR: return "the card reported an error while writing";
+    case FR_MKFS_ABORTED: return "the card is too small or too odd to format";
+    case FR_NOT_ENOUGH_CORE: return "not enough memory to format";
+    default: return "formatting failed";
+  }
+}
+
+static bool formatOnce(String& err, uint32_t spiHz) {
+  FRESULT r;
+  if (board->sd == SD_SPI) {
+    if (!spi) {
+      spi = &SPI;
+      spi->begin(board->sdSck, board->sdMiso, board->sdMosi, board->sdCs);
+    }
+    uint8_t pdrv = sdcard_init(board->sdCs, spi, spiHz);
+    if (pdrv == 0xFF) { err = "no card found"; return false; }
+    r = mkfsOn(pdrv);
+    sdcard_uninit(pdrv);
+  } else {
+    sdmmc_host_t host = SDMMC_HOST_DEFAULT();
+    host.flags = SDMMC_HOST_FLAG_1BIT;
+    host.slot = SDMMC_HOST_SLOT_1;
+    host.max_freq_khz = SDMMC_FREQ_DEFAULT;
+    sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
+    slot.width = 1;
+#ifdef SOC_SDMMC_USE_GPIO_MATRIX
+    slot.clk = (gpio_num_t)board->sdClk;
+    slot.cmd = (gpio_num_t)board->sdCmd;
+    slot.d0 = (gpio_num_t)board->sdD0;
+#endif
+    slot.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
+    if (sdmmc_host_init() != ESP_OK) { err = "the SD host did not start"; return false; }
+    if (sdmmc_host_init_slot(host.slot, &slot) != ESP_OK) { sdmmc_host_deinit(); err = "the SD slot did not start"; return false; }
+    sdmmc_card_t card;
+    if (sdmmc_card_init(&host, &card) != ESP_OK) { sdmmc_host_deinit(); err = "no card found"; return false; }
+    BYTE pdrv = 0xFF;
+    if (ff_diskio_get_drive(&pdrv) != ESP_OK || pdrv == 0xFF) { sdmmc_host_deinit(); err = "no free drive"; return false; }
+    ff_diskio_register_sdmmc(pdrv, &card);
+    r = mkfsOn(pdrv);
+    ff_diskio_unregister(pdrv);
+    sdmmc_host_deinit();
+  }
+  if (r != FR_OK) {
+    err = String(mkfsText(r)) + " (FatFs " + (int)r + ")";
+    return false;
+  }
+  return true;
+}
+
+// On a XIAO, formatting at the mount clock (20 MHz) failed twice in three tries, with a write
+// error and then no answer. Formatting writes little (a 64 GB card took 5 s), so go slower and
+// try again.
+static bool formatCard(String& err) {
+  const uint32_t hz[] = {10000000, 4000000, 4000000};
+  for (int i = 0; i < 3; i++) {
+    if (formatOnce(err, hz[i])) return true;
+    deviceLog("SD format attempt %d failed: %s", i + 1, err.c_str());
+    vTaskDelay(pdMS_TO_TICKS(500));
+  }
+  return false;
+}
+
+static void formatTask(void*) {
+  uint32_t t0 = millis();
+  storageUnmount();   // stops recording and timelapse first
+  String err;
+  bool ok;
+  {
+    Lock l;
+    ok = formatCard(err);
+  }
+  formatError = ok ? "" : err;
+  formatting = false;
+  if (ok && storageMount(err)) {
+    char line[120];
+    snprintf(line, sizeof line, "SD card formatted (FAT32) in %lu s: %.1f GB free", (unsigned long)((millis() - t0) / 1000),
+             (total - used) / 1e9);
+    deviceLog("%s", line);
+    cliAnnounce(ORIGIN_USB, "%s", line);
+  } else {
+    if (ok) formatError = "formatted, but it did not mount: " + err;
+    deviceLog("SD card format failed: %s", formatError.c_str());
+    cliAnnounce(ORIGIN_USB, "SD card format failed: %s", formatError.c_str());
+  }
+  publishStorage();
+  vTaskDelete(nullptr);
+}
+
+bool storageFormatStart(String& err) {
+  if (!storageConfigured()) { err = "this board has no SD card slot"; return false; }
+  if (formatting) { err = "already formatting"; return false; }
+  formatting = true;
+  formatError = "";
+  if (xTaskCreatePinnedToCore(formatTask, "sdformat", 6144, nullptr, 1, nullptr, 1) != pdPASS) {
+    formatting = false;
+    err = "could not start the format task";
+    return false;
+  }
+  publishStorage();
+  return true;
+}
+
+bool storageFormatting() { return formatting; }
+const char* storageFormatError() { return formatError.c_str(); }

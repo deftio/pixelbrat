@@ -36,7 +36,7 @@ Pixelbrat is a sibling of [Firebrat](https://github.com/deftio/firebrat), the th
 
 ## Quick start
 
-1. **Get a board** from [the table below](#boards), and a microSD card (FAT32 or exFAT) if you want to record on the camera.
+1. **Get a board** from [the table below](#boards), and a microSD card formatted FAT32 if you want to record on the camera.
 2. **Flash** with [PlatformIO](https://platformio.org/):
    ```sh
    git clone https://github.com/deftio/pixelbrat
@@ -93,7 +93,7 @@ The camera runs only as fast as someone needs: full speed while anything watches
 
 - **Station and access point.** With a network saved, the camera joins it and retries every 30 seconds if it drops. With none saved, or when it cannot reach the saved one for 20 seconds, it starts its own access point (named after the camera; the password is generated on first boot, and the USB console's `wifi status` shows it). The access point closes again once the camera is back on WiFi with nobody connected to it. `wifi fallback off` turns this off.
 - **mDNS.** The camera answers as `<name>.local` (default `pixelbrat.local`) and advertises `_http._tcp` and `_pixelbrat._tcp`. Android often lacks mDNS: use the address.
-- **Bluetooth starts when it is needed.** Bluetooth and WiFi share one radio, and WiFi needs power-save mode while Bluetooth is on, which made replies several times slower on a XIAO (a 10 KB photo took 2 to 20 seconds instead of half a second). So Bluetooth starts only when there is no WiFi saved, when the camera cannot reach its WiFi for 20 seconds, or when you hold BOOT for 3 seconds (`ble open`). Once on, it stays on until the camera restarts. `ble always on` keeps it on, for Bluetooth photos and the console at any time.
+- **Bluetooth starts when it is needed.** Bluetooth and WiFi share one radio, and WiFi needs power-save mode while Bluetooth is on, which made replies several times slower on a XIAO (a 10 KB photo took 2 to 20 seconds instead of half a second). So Bluetooth starts only when there is no WiFi saved, when the camera cannot reach its WiFi for 20 seconds, or when you hold BOOT for 3 seconds (`ble open`). It turns itself off again once WiFi has been up for 2 minutes with nothing connected over Bluetooth, so WiFi gets its full speed back; asking for it after that restarts the camera with it on. `ble always on` keeps it on, for Bluetooth photos and the console at any time.
 - **Bluetooth setup window.** WiFi changes over Bluetooth are accepted only when the camera has no WiFi or cannot reach it, for 5 minutes after it starts, and for 5 minutes after you hold BOOT for 3 seconds (or type `ble open` at the USB console).
 - **Password.** `auth set <password>` at the USB console protects the web app, the API and the stream (HTTP Basic; any user name). Without a password, anyone on your network can watch.
 - **Trust.** Changing WiFi, the name, the password or the board, or rebooting, needs a trusted console: USB, Bluetooth while the setup window is open, or the web with a password set (or through the camera's own access point).
@@ -103,6 +103,12 @@ The camera runs only as fast as someone needs: full speed while anything watches
 
 Over USB (115200 baud: `pio device monitor`), Bluetooth (the Connect page has a console, as does any Nordic UART app), or the web app's Terminal.
 `help` lists the commands, and `help <command>` explains one in full.
+
+When another app changes something, every open console says so, as the command that would do the same:
+`# web (192.168.1.20): cam resolution QVGA`, `# bluetooth: photo 640x480, 13 KB sent (like cam capture)`. The
+web app's buttons and the Connect page's buttons are a way to learn the commands. In the browser the console
+behaves like a serial terminal: whole rows of a monospace font, scrolling by lines, and it stays at the newest
+line unless you scroll back.
 
 | Command | What it does |
 |---------|--------------|
@@ -129,7 +135,8 @@ Over USB (115200 baud: `pio device monitor`), Bluetooth (the Connect page has a 
 | `board` | board profile: pins, SD wiring, LED |
 
 ```text
-pixelbrat> cam resolution SVGA
+pixelbrat> cam resolution video HD
+pixelbrat> cam resolution photo UXGA
 pixelbrat> cam quality 85
 pixelbrat> record start 60
 pixelbrat> motion action photo
@@ -146,9 +153,9 @@ JSON in and out; `GET /api` on a camera lists every route. The full list, with p
 
 ```sh
 curl http://pixelbrat.local/api/capabilities                     # what this camera can do
-curl -o shot.jpg "http://pixelbrat.local/capture?fresh=1"         # a fresh photo
+curl -o shot.jpg "http://pixelbrat.local/capture"                 # a photo at the photo resolution
 curl -X POST -H 'Content-Type: application/json' \
-     -d '{"resolution":"SVGA","quality":85}' http://pixelbrat.local/api/camera
+     -d '{"resolution":"HD","still_resolution":"UXGA","quality":85}' http://pixelbrat.local/api/camera
 curl -X POST -H 'Content-Type: application/json' \
      -d '{"action":"start","seconds":60}' http://pixelbrat.local/api/record
 curl -N http://pixelbrat.local/api/events                         # live events (SSE)
@@ -159,7 +166,7 @@ ffplay http://pixelbrat.local:81/stream                           # the stream
 |-------|---|
 | `GET /api/info`, `/api/capabilities`, `/api/status`, `/api/stats` | who it is, what it can do, what it is doing, how well |
 | `GET`, `POST /api/camera` | resolution, frame rate and every control, with ranges and defaults |
-| `GET /capture` | a JPEG; `?fresh=1` waits for a new frame, `?save=1` also saves it; headers carry the frame number and timestamp |
+| `GET /capture` | a photo at the photo resolution; `?save=1` also saves it; `?still=0` returns the latest video frame instead (fast); headers carry the size, frame number and timestamp |
 | `GET /api/stream` | the stream's URL (port 81), with a token when a password is set |
 | `GET`, `POST /api/record`, `/api/timelapse`, `/api/motion` | start, stop, configure, status |
 | `GET /api/files?path=/videos`, `GET`, `DELETE /files/<path>` | the SD card |
@@ -253,7 +260,7 @@ Working with an AI coding agent? See [AGENTS.md](AGENTS.md). For a one-page summ
 | WiFi does not connect | `wifi status` says why: the network not found (out of range, or 5 GHz only), the password, or a weak signal. Fit the antenna: on the XIAO, the small one in the box clips onto the board's U.FL connector, and without it the range is a few metres. |
 | The camera is on WiFi but the browser cannot reach it | Be on the same network. Hotel, office and guest networks often keep devices apart: use the camera's own access point, or a phone hotspot. |
 | Low frame rate | Lower the resolution or the JPEG quality, add light, move closer to the router; Diagnostics shows the measured rate and the WiFi signal. |
-| No SD card | Use FAT32 or exFAT, insert it, run `fs mount`. On the XIAO the card sits on the camera board. |
+| No SD card | The card must be FAT32. Cards over 32 GB come formatted exFAT, which the camera cannot read: `fs format yes` at the console (or Format card in Files) makes any card FAT32, erasing it. On the XIAO the card sits on the camera board. |
 | The picture is upside down or mirrored | Flip and Mirror in the Live view, or `cam vflip 1` / `cam hmirror 1`. |
 | Recording stops by itself | The card is full or too slow; Record shows the reason. Try a lower resolution or frame rate, or a faster card. |
 | The web console says it uses HTTP | Three web consoles are already open, or the network blocks WebSockets; commands still work one at a time. |

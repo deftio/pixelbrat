@@ -7,6 +7,7 @@
 #include "config.h"
 #include "core/avi.h"
 #include "core/motion.h"
+#include "core/resolutions.h"
 #include "core/paths.h"
 #include "device.h"
 #include "settings.h"
@@ -343,8 +344,8 @@ static void timelapseTask(void*) {
       continue;
     }
     if (!tl.due(now)) continue;
-    FrameRef f = cameraLatest();
-    if (!f || f.seq() <= tlLastSeq) f = cameraWaitNewer(tlLastSeq, 1500);
+    String cerr;
+    FrameRef f = cameraCaptureStill(cerr);   // at the photo size (the video size while recording)
     if (!f) continue;   // try again on the next pass
     char name[24];
     snprintf(name, sizeof name, "/frame_%05lu.jpg", (unsigned long)tl.shots() + 1);
@@ -481,6 +482,9 @@ static void motionTask(void*) {
     FrameRef f = cameraWaitNewer(lastSeq, 1000);
     if (!f) continue;
     lastSeq = f.seq();
+    // A photo at another size passes through the frames now and then: compare video frames only.
+    const Resolution* vr = resByIndex(cameraFramesize());
+    if (vr && (f.width() != vr->w || f.height() != vr->h)) continue;
     lastCheck = millis();
     Decode d{f.data(), f.len(), 0, 0};
     int64_t t0 = esp_timer_get_time();

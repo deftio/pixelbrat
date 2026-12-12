@@ -4,7 +4,7 @@ The firmware serves each asset straight from flash with Content-Encoding: gzip,
 so there is no filesystem image to upload. Standard library only.
 Also runnable by hand: python3 tools/embed_web.py
 
-web/ holds the camera's bootstrap page. The web app itself (app.js, filters.js)
+web/ holds the camera's bootstrap page. The web app itself (app.js, filters.js, term.js)
 and the logo are the website's own files in docs/, served by the camera under
 the same names, so the GitHub Pages demo and the camera run identical code.
 """
@@ -25,6 +25,7 @@ TYPES = {".html": "text/html", ".js": "application/javascript", ".css": "text/cs
 
 # Extra files served from flash, as (source relative to the project, URL path).
 EXTRA = [("docs/js/app.js", "js/app.js"), ("docs/js/filters.js", "js/filters.js"),
+         ("docs/js/term.js", "js/term.js"),
          ("docs/img/logo.svg", "img/logo.svg")]
 
 

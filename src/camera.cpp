@@ -7,6 +7,7 @@
 #include "config.h"
 #include "core/resolutions.h"
 #include "core/stats.h"
+#include "jobs.h"
 #include "settings.h"
 
 using namespace pb;
@@ -304,7 +305,62 @@ bool cameraResolutionSupported(int index) {
   return r->w <= m->w && r->h <= m->h;
 }
 
-int cameraFramesize() { return sensor ? (int)sensor->status.framesize : settings.framesize; }
+// The video size; the sensor itself is at the photo size for a moment while a photo is taken.
+int cameraFramesize() { return settings.framesize; }
+
+int cameraStillFramesize() {
+  if (cameraResolutionSupported(settings.stillsize)) return settings.stillsize;
+  return maxFramesize >= 0 ? maxFramesize : settings.framesize;
+}
+
+bool cameraSetStillFramesize(int index, String& err) {
+  const Resolution* r = resByIndex(index);
+  if (!r) { err = "unknown resolution"; return false; }
+  if (ok && !cameraResolutionSupported(index)) {
+    err = String(r->w) + "x" + r->h + " is larger than the " + sensorName + " supports";
+    return false;
+  }
+  settings.stillsize = (uint8_t)index;
+  return true;
+}
+
+static SemaphoreHandle_t stillLock;   // one photo switch at a time
+
+FrameRef cameraCaptureStill(String& err) {
+  if (!ok) { err = "camera not available"; return FrameRef(); }
+  cameraPoke(5000);
+  int video = settings.framesize, want = cameraStillFramesize();
+  const Resolution* r = resByIndex(want);
+  bool sw = want != video && r && !recordActive();
+  if (!sw) {
+    FrameRef f = cameraWaitNewer(cameraLatest().seq(), 1500);
+    if (!f) err = "no frame from the camera";
+    return f;
+  }
+  if (xSemaphoreTake(stillLock, pdMS_TO_TICKS(3000)) != pdTRUE) { err = "the camera is busy taking another photo"; return FrameRef(); }
+  FrameRef pick;
+  if (sensor->set_framesize(sensor, (framesize_t)want) == 0) {
+    // Frames begun before or during the switch come out with the new size in the header but
+    // part of the picture missing (on an OV3660, a blank band at the top), and the first good
+    // ones may be badly exposed. So ignore frames started in the first PB_STILL_SETTLE_MS, then
+    // take the second one at the right size.
+    int64_t settled = esp_timer_get_time() + (int64_t)PB_STILL_SETTLE_MS * 1000;
+    uint32_t seq = cameraLatest().seq(), t0 = millis();
+    int matched = 0;
+    while (millis() - t0 < 3500) {
+      FrameRef f = cameraWaitNewer(seq, 3500 - (millis() - t0));
+      if (!f) break;
+      seq = f.seq();
+      if (f.tsUs() < settled || f.width() != r->w || f.height() != r->h) continue;
+      pick = f;
+      if (++matched == 2) break;
+    }
+    sensor->set_framesize(sensor, (framesize_t)video);
+  }
+  xSemaphoreGive(stillLock);
+  if (!pick) err = String("no frame at ") + r->name + " from the camera";
+  return pick;
+}
 
 bool cameraSetFramesize(int index, String& err) {
   if (!ok) { err = "camera not available"; return false; }
@@ -332,6 +388,7 @@ void cameraResetDefaults() {
   }
   String e;
   cameraSetFramesize(PB_DEFAULT_FRAMESIZE, e);
+  if (!cameraSetStillFramesize(PB_DEFAULT_STILLSIZE, e)) settings.stillsize = (uint8_t)maxFramesize;
   settings.fps = PB_DEFAULT_FPS;
 }
 
@@ -367,6 +424,7 @@ static esp_err_t initWith(const BoardProfile& b, framesize_t size, bool psram) {
 bool cameraBegin(const BoardProfile& b) {
   activeBoard = &b;
   statsLock = xSemaphoreCreateMutex();
+  stillLock = xSemaphoreCreateMutex();
   bool psram = psramFound();
   esp_err_t e = initWith(b, psram ? FRAMESIZE_QSXGA : FRAMESIZE_SVGA, psram);
   if (e != ESP_OK && psram) {
@@ -402,7 +460,7 @@ bool cameraBegin(const BoardProfile& b) {
     if (v != INT16_MIN) setCtl((ControlId)i, v);
   }
   String err;
-  if (!cameraSetFramesize(settings.framesize, err)) cameraSetFramesize(PB_DEFAULT_FRAMESIZE, err);
+  if (!cameraSetFramesize(settings.framesize, err) && !cameraSetFramesize(PB_DEFAULT_FRAMESIZE, err)) cameraSetFramesize(maxFramesize, err);
 
   for (auto& s : slots) s = FrameSlot();
   xTaskCreatePinnedToCore(acquireTask, "cam", 4096, nullptr, 5, nullptr, 1);

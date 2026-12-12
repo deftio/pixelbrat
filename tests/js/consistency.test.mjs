@@ -109,3 +109,67 @@ test('Bluetooth turns WiFi modem sleep on before it starts (on a XIAO, IDF abort
   assert.equal((ble.match(/BLEDevice::init\(/g) || []).length, 1, 'Bluetooth starts in one place');
   for (const f of ['src/main.cpp', 'src/net.cpp', 'src/cli.cpp', 'src/device.cpp']) assert.ok(!/BLEDevice::init|btStart\(/.test(read(f)), f);
 });
+
+test('nothing claims exFAT cards work (the framework builds FatFs with FF_FS_EXFAT 0)', () => {
+  for (const f of ['README.md', 'docs/index.html', 'docs/js/app.js', 'src/storage.cpp', 'src/core/help.cpp'])
+    assert.doesNotMatch(read(f), /FAT32 or exFAT|exFAT or FAT32/, f);
+});
+
+test('the camera details the Connect page shows are the ones the Bluetooth status sends', () => {
+  const ble = read('src/ble.cpp'), setup = read('docs/js/setup.js'), ref = read('docs/reference.html');
+  for (const k of ['board', 'res', 'video', 'max', 'fps', 'target', 'idle', 'viewers', 'sent']) {
+    assert.match(ble, new RegExp('kv(Real)?\\("' + k + '"'), 'ble.cpp sends ' + k);
+    assert.match(setup, new RegExp('s\\.' + k + '\\b'), 'setup.js reads ' + k);
+    assert.ok(ref.includes('<code>"' + k + '"</code>'), 'reference.html documents ' + k);
+  }
+  assert.match(ble, /j\.size\(\) > BLE_ATTR_MAX/, 'status never passes the 512-byte attribute limit');
+});
+
+test('every web change is announced in the consoles, on the camera and in the simulator', () => {
+  const net = read('src/net.cpp'), sim = read('docs/js/sim.js');
+  const blocks = net.split(/\n  (?=onJson\(|server\.on\()/).filter(b => /HTTP_(POST|DELETE)/.test(b.split('\n')[0]));
+  assert.ok(blocks.length >= 8, 'found the handlers');
+  for (const b of blocks) {
+    const route = b.match(/"([^"]+)"/)[1];
+    if (route === '/api/time') continue;           // the browser setting the clock, not a change anyone makes
+    assert.match(b, /announce\(r, /, route + ' announces');
+  }
+  for (const p of ["'/api/cli'", "'/api/record'", "'/api/timelapse'", "'/api/motion'", "'/api/config'", "'/api/camera'"])
+    assert.ok(sim.slice(sim.indexOf('P && path === ' + p)).slice(0, 1200).includes('announce('), 'sim announces ' + p);
+  const ble = read('src/ble.cpp');
+  for (const w of ['wifi connect', 'wifi forget', 'wifi scan', 'reboot', 'ble always', 'photo'])
+    assert.ok(ble.includes('"bluetooth: ' + w), 'Bluetooth announces ' + w);
+});
+
+test('GET /api/storage has the same keys on the camera, the mock and the simulator', () => {
+  const fw = read('src/storage.cpp');
+  const body = fw.slice(fw.indexOf('void storageJson('), fw.indexOf('.endObject();', fw.indexOf('void storageJson(')));
+  const keys = [...body.matchAll(/\.kv\("(\w+)"/g)].map(m => m[1]).sort();
+  assert.ok(keys.includes('formatting') && keys.includes('format_error'), 'firmware reports formatting');
+  const mock = read('tools/mock_device.js'), sim = read('docs/js/sim.js');
+  const objKeys = src => [...src.matchAll(/(\w+):/g)].map(m => m[1]).sort();
+  const m = mock.slice(mock.indexOf('const storage = () => ({'), mock.indexOf('});', mock.indexOf('const storage = () => ({')));
+  const s = sim.slice(sim.indexOf('function storageJson()'), sim.indexOf('};', sim.indexOf('function storageJson()')));
+  assert.deepEqual(objKeys(m.slice(m.indexOf('({'))), keys, 'mock');
+  assert.deepEqual(objKeys(s.slice(s.indexOf('return {'))), keys, 'simulator');
+});
+
+test('the XIAO LED (the SD chip select) is left alone while a card is mounted or being formatted', () => {
+  const dev = read('src/device.cpp');
+  const fn = dev.slice(dev.indexOf('static bool ledUsable()'), dev.indexOf('}', dev.indexOf('static bool ledUsable()')));
+  assert.match(fn, /storageMounted\(\)/);
+  assert.match(fn, /storageFormatting\(\)/);   // a format failed with "error while writing" without this
+});
+
+test('two resolutions: video and photo, in the firmware, the mock, the simulator and the app', () => {
+  const cfg = read('src/config.h');
+  assert.match(cfg, /PB_DEFAULT_FRAMESIZE\s+11\b/, 'video defaults to HD 1280x720');
+  assert.match(cfg, /PB_DEFAULT_STILLSIZE\s+13\b/, 'photos default to UXGA 1600x1200');
+  for (const f of ['src/device.cpp', 'tools/mock_device.js', 'docs/js/sim.js']) assert.ok(read(f).includes('still_resolution'), f);
+  const app = read('docs/js/app.js');
+  assert.ok(app.includes("pushCamera('still_resolution'"), 'the app can set the photo resolution');
+  assert.ok(app.includes("'?still=0&fresh=1'"), 'the filter preview polls video frames, not photos');
+  const help = D.help.find(h => h.topic === 'cam resolution');
+  assert.match(help.usage, /cam resolution video/);
+  assert.match(help.usage, /cam resolution photo/);
+});

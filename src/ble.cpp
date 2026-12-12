@@ -12,6 +12,9 @@
 #include <esp_gatt_common_api.h>
 
 #include "camera.h"
+#include "cli.h"
+#include "stream.h"
+#include "core/resolutions.h"
 #include "config.h"
 #include "core/json.h"
 #include "core/link.h"
@@ -58,7 +61,12 @@ static bool lastWindow = false;
 static bool started = false;
 static volatile bool wanted = false, doRestart = false;
 static int8_t doAlways = -1;
-static pb::Since wifiDown;
+static pb::Since wifiDown, idle;
+static bool stopped = false;          // switched off to give WiFi its speed back; on again only after a restart
+static volatile bool taskQuit = false, taskDone = false;
+// Survives a software restart: "start Bluetooth at boot" (asked for after it was switched off).
+RTC_NOINIT_ATTR static uint32_t bleAtBoot;
+#define BLE_AT_BOOT_MAGIC 0xB1E0B007u
 static const char* why = "";          // why Bluetooth started, for `ble` and status
 
 // Photo transfer state. The command arrives on the Bluetooth stack's task; bleTask acts on it.
@@ -71,6 +79,7 @@ static bool phAuthed = false;          // this connection gave the web password 
 
 const String& bleName() { return name; }
 bool bleOn() { return started; }
+bool bleStopped() { return stopped; }
 void bleRequest() { wanted = true; }
 const char* bleWhy() { return why; }
 bool bleAdvertising() { return started && advertising && !central; }
@@ -84,7 +93,7 @@ bool bleSetupOpen() {
          (int32_t)(windowUntil - millis()) > 0;
 }
 
-static std::string statusJson(bool refusedNow) {
+static std::string statusJson(bool refusedNow, bool details = true) {
   pb::JsonWriter w;
   w.beginObject()
       .kv("name", PB_NAME)
@@ -97,6 +106,22 @@ static std::string statusJson(bool refusedNow) {
       .kv("rssi", netRssi());
   if (*netLastError()) w.kv("why", netLastError());
   w.kv("camera", cameraOk() ? cameraSensorName() : "none");
+  // What the camera is and what it is doing, for the Connect page: the board, the photo size
+  // (photos over Bluetooth and /capture use it), the largest size the sensor offers, and the
+  // measured rates. The camera slows down when nobody watches, so "fps" is low when idle.
+  if (details) w.kv("board", deviceBoard().label);
+  if (details && cameraOk()) {
+    char buf[40];
+    const pb::Resolution* r = pb::resByIndex(cameraStillFramesize());
+    if (r) { snprintf(buf, sizeof buf, "%s %ux%u", r->name, r->w, r->h); w.kv("res", buf); }
+    const pb::Resolution* v = pb::resByIndex(cameraFramesize());
+    if (v) { snprintf(buf, sizeof buf, "%s %ux%u", v->name, v->w, v->h); w.kv("video", buf); }
+    const pb::Resolution* m = pb::resByIndex(cameraMaxFramesize());
+    if (m) { snprintf(buf, sizeof buf, "%s %ux%u", m->name, m->w, m->h); w.kv("max", buf); }
+    w.kvReal("fps", cameraStats().fps, 1).kv("target", cameraFpsTarget()).kv("idle", cameraDemandCount() <= 0);
+    StreamStats st = streamStats();
+    w.kv("viewers", st.clients).kvReal("sent", st.fps, 1);
+  }
   w.kv("always", settings.bleAlways);
   if (netScanning()) w.kv("scanning", true);
   w.kv("setup", bleSetupOpen());
@@ -190,6 +215,8 @@ static void photoInfo(const char* state, const char* error = nullptr) {
   if (central) phInfo->notify();
 }
 
+static bool phAnnounce = false;   // tell the other consoles once this photo is sent
+
 static void photoCommand() {
   char cmd[96];
   portENTER_CRITICAL(&phMux);
@@ -218,13 +245,13 @@ static void photoCommand() {
       if (!cameraOk()) {
         photoInfo("error", cameraError());
       } else {
-        cameraPoke();
-        FrameRef last = cameraLatest();
-        photo = cameraWaitNewer(last ? last.seq() : 0, 3000);   // a fresh frame, as /capture?fresh=1
+        String err;
+        photo = cameraCaptureStill(err);   // at the photo size, as /capture
         if (!photo) {
-          photoInfo("error", "no frame from the camera");
+          photoInfo("error", err.c_str());
         } else {
           phCrc = pb::crc32(photo.data(), photo.len());
+          phAnnounce = true;
           phOff = 0;
           phEnd = photo.len();
           photoInfo("sending");
@@ -271,6 +298,8 @@ static void pumpPhoto() {
   if (phOff >= phEnd) {
     phIdleMs = millis();
     photoInfo("sent");
+    if (photo && phAnnounce) cliAnnounce(ORIGIN_BLE, "bluetooth: photo %ux%u, %u KB sent (like cam capture)", photo.width(), photo.height(), (unsigned)(photo.len() / 1024));
+    phAnnounce = false;   // once per photo, not again for each resend
   }
 }
 
@@ -320,6 +349,10 @@ static void pumpConsole() {
 
 static void bleTask(void*) {
   for (;;) {
+    if (taskQuit) {
+      taskDone = true;
+      vTaskDelete(nullptr);
+    }
     photoCommand();
     pumpConsole();
     pumpPhoto();
@@ -330,6 +363,28 @@ static void bleTask(void*) {
 void bleBegin(const String& n) {
   name = n;
   wanted = settings.bleAlways || !settings.ssid.length();
+  if (bleAtBoot == BLE_AT_BOOT_MAGIC) {   // restarted to bring Bluetooth back
+    wanted = true;
+    bleAtBoot = 0;
+  }
+}
+
+// Bluedroid frees its memory on the way out and cannot start again in the same boot, so this is
+// for the rest of the boot: asking for Bluetooth later restarts the camera with it on.
+static void bleStop() {
+  taskQuit = true;
+  for (int i = 0; i < 50 && !taskDone; i++) vTaskDelay(pdMS_TO_TICKS(10));
+  photo.reset();
+  BLEDevice::stopAdvertising();
+  BLEDevice::deinit(true);
+  started = false;
+  stopped = true;
+  advertising = false;
+  central = false;
+  wanted = false;
+  why = "";
+  netPowerSave(false);
+  deviceLog("Bluetooth off: WiFi is back, and runs at full speed again (ble open or a long press on BOOT turns it on)");
 }
 
 static void bleStart(const char* reason) {
@@ -380,11 +435,25 @@ static void bleStart(const char* reason) {
 }
 
 void bleLoop() {
+  if (stopped) {
+    if (wanted) {   // `ble open` or a long press on BOOT: Bluetooth needs a fresh start
+      wanted = false;
+      bleAtBoot = BLE_AT_BOOT_MAGIC;
+      deviceLog("restarting with Bluetooth on");
+      deviceRebootSoon(800);
+    }
+    return;
+  }
   if (!started) {
     // Start when asked, or when WiFi has been out of reach for a while (setup needs Bluetooth).
     bool down = wifiDown.update(!netStaConnected(), millis()) > PB_WIFI_CONNECT_TIMEOUT_MS;
     if (!wanted && !down) return;
     bleStart(settings.bleAlways ? "always on" : !settings.ssid.length() ? "no WiFi saved" : wanted ? "asked for" : "WiFi out of reach");
+  }
+  bool sending = photo && phOff < phEnd;
+  if (idle.update(pb::bleIdle(settings.bleAlways, netStaConnected(), central, bleSetupOpen(), sending), millis()) > BLE_IDLE_OFF_MS) {
+    bleStop();
+    return;
   }
   if (!advertising && !central) {
     BLEDevice::startAdvertising();
@@ -397,27 +466,30 @@ void bleLoop() {
     pendingPass = "";
     portEXIT_CRITICAL(&pendMux);
     if (ssid.length()) {
-      Serial.printf("[pixelbrat] Bluetooth: WiFi credentials for \"%s\"\n", ssid.c_str());
+      cliAnnounce(ORIGIN_BLE, "bluetooth: wifi connect \"%s\"%s", ssid.c_str(), pass.length() ? " ********" : "");
       netConnect(ssid, pass);
     }
   }
   if (doRestart) {
     doRestart = false;
-    deviceLog("restart requested over Bluetooth");
+    cliAnnounce(ORIGIN_BLE, "bluetooth: reboot");
     deviceRebootSoon(800);
   }
   if (doAlways >= 0) {
     settings.bleAlways = doAlways == 1;
     doAlways = -1;
+    cliAnnounce(ORIGIN_BLE, "bluetooth: ble always %s", settings.bleAlways ? "on" : "off");
     settingsSaveSoon();
     statusDirty = true;
   }
   if (doForget) {
     doForget = false;
+    cliAnnounce(ORIGIN_BLE, "bluetooth: wifi forget");
     netForget();
   }
   if (doScan) {
     doScan = false;
+    cliAnnounce(ORIGIN_BLE, "bluetooth: wifi scan");
     scanAsked = netScanStart();
     statusDirty = true;
   }
@@ -431,12 +503,19 @@ void bleLoop() {
     lastWindow = w;
     statusDirty = true;
   }
-  if (statusDirty) {
+  // Rebuilt on a change (and notified), and every few seconds for the measured rates (read only).
+  static uint32_t builtAt = 0;
+  if (statusDirty || millis() - builtAt > BLE_STATUS_REFRESH_MS) {
+    bool notify = statusDirty;
     statusDirty = false;
+    builtAt = millis();
     bool r = refused;
     refused = false;
     std::string j = statusJson(r);
+    // A characteristic holds at most 512 bytes: with a long network name and reason, drop the
+    // camera details rather than send JSON cut in half.
+    if (j.size() > BLE_ATTR_MAX) j = statusJson(r, false);
     chStatus->setValue(j);
-    if (central) chStatus->notify();
+    if (central && notify) chStatus->notify();
   }
 }

@@ -34,7 +34,7 @@ function createMock(opts) {
     .map(f => fs.readFileSync(path.join(ROOT, 'tests/fixtures', f)));
   const boot = Date.now();
   const st = {
-    name: 'pixelbrat', res: D.resolutions.find(r => r.name === 'QVGA'), fps: 15, ctl: {}, streamOn: true, cors: false, ntp: false, apFallback: true,
+    name: 'pixelbrat', res: D.resolutions.find(r => r.name === 'QVGA'), still: D.resolutions.find(r => r.name === 'UXGA'), fps: 15, ctl: {}, streamOn: true, cors: false, ntp: false, apFallback: true,
     seq: 0, epoch: null, files: new Map(), dirs: new Set(['/', '/photos', '/videos', '/timelapse', '/motion']),
     record: null, timelapse: null, motion: { enabled: false, threshold: 25, area: 2, cooldown_s: 10, interval_ms: 250, action: 'event', clip_s: 10, roi: [0, 0, 1, 1], events: 0 }
   };
@@ -74,7 +74,7 @@ function createMock(opts) {
   const motionJson = () => Object.assign({}, st.motion, { score: st.motion.enabled ? 0.004 : 0, active: false, last_event_ago_s: 0, checked: st.motion.enabled ? st.seq : 0,
     decode_ms: 4, last_file: '', storage: true });
   const status = () => ({ name: st.name, uptime_s: uptime(), time: now(),
-    camera: { ok: true, sensor: 'OV2640', resolution: st.res.name, width: st.res.w, height: st.res.h, fps_target: st.fps, fps: st.fps || 20, quality: st.ctl.quality, seq: st.seq },
+    camera: { ok: true, sensor: 'OV2640', resolution: st.res.name, width: st.res.w, height: st.res.h, still_resolution: st.still.name, still_width: st.still.w, still_height: st.still.h, fps_target: st.fps, fps: st.fps || 20, quality: st.ctl.quality, seq: st.seq },
     stream: { enabled: st.streamOn, clients: viewers.size, fps: viewers.size ? st.fps : 0 },
     record: { active: !!st.record, path: recordJson().path, seconds: Math.round(recordJson().seconds) },
     timelapse: { active: !!st.timelapse, shots: tlJson().shots, next_in_ms: tlJson().next_in_ms },
@@ -89,16 +89,16 @@ function createMock(opts) {
     motion: { checked: motionJson().checked, decode_ms: 4 },
     memory: { heap_free: 180000, heap_min: 150000, heap_largest: 110000, psram_total: 8388608, psram_free: 7000000 },
     network: { rssi: -50, sse_clients: sse.size, ws_clients: 0, ap_clients: 0 } });
-  const camera = () => ({ ok: true, sensor: 'OV2640', resolution: resJson(st.res), fps_target: st.fps,
+  const camera = () => ({ ok: true, sensor: 'OV2640', resolution: resJson(st.res), still_resolution: resJson(st.still), fps_target: st.fps,
     controls: D.controls.map(c => Object.assign({ name: c.name, label: c.label, group: c.group, kind: c.kind, min: c.min, max: c.max, default: c.def, value: st.ctl[c.name], unit: c.unit, help: c.help },
       c.kind === 'enum' ? { options: c.options } : {})), unsupported: [] });
   const config = () => ({ name: st.name, hostname: st.name + '.local', board: D.boards[0].name, board_default: D.boards[0].name, wifi_ssid: 'mock-network',
     ap_fallback: st.apFallback, ap_ssid: 'pixelbrat-00c0de', auth: !!password, cors: st.cors, ntp: st.ntp, stream_enabled: st.streamOn, record_fps: 0,
-    timelapse: { interval_ms: 5000, count: 0, duration_s: 0 }, boot_count: 1 });
+    timelapse: { interval_ms: 5000, count: 0, duration_s: 0 }, boot_count: 1, last_restart: 'power on' });
   const wifi = scan => Object.assign({ state: 'connected', ssid: 'mock-network', connected: true, ip: '127.0.0.1', rssi: -50, last_error: '', channel: 6, mac: '02:00:00:00:c0:de',
     hostname: st.name + '.local', ap_fallback: st.apFallback, ap: { active: false, forced: false, ssid: 'pixelbrat-00c0de', ip: '', clients: 0 }, scanning: false },
     scan ? { networks: [{ ssid: 'mock-network', rssi: -50, secure: true, channel: 6 }, { ssid: 'neighbours', rssi: -78, secure: true, channel: 11 }] } : {});
-  const storage = () => ({ supported: true, present: true, mounted: true, interface: 'spi', card: 'SDHC', total_bytes: TOTAL, used_bytes: used(), free_bytes: TOTAL - used() });
+  const storage = () => ({ supported: true, formatting: false, format_error: '', present: true, mounted: true, interface: 'spi', card: 'SDHC', total_bytes: TOTAL, used_bytes: used(), free_bytes: TOTAL - used() });
 
   function publish(ev, data) { const m = `event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`; sse.forEach(r => r.write(m)); }
   function save(p, data) { st.files.set(p, { data, time: now() || Math.floor(Date.now() / 1000) }); }
@@ -185,7 +185,7 @@ function createMock(opts) {
       case 'GET /api/status': return send(res, 200, status());
       case 'GET /api/stats': return send(res, 200, stats());
       case 'GET /api/camera': return send(res, 200, camera());
-      case 'GET /api/resolutions': return send(res, 200, { current: resJson(st.res), max: resJson(D.resolutions[MAX]), resolutions: supported.map(resJson) });
+      case 'GET /api/resolutions': return send(res, 200, { current: resJson(st.res), still: resJson(st.still), max: resJson(D.resolutions[MAX]), resolutions: supported.map(resJson) });
       case 'GET /api/framerates': return send(res, 200, { target: st.fps, measured: st.fps || 20, min: 0, max: 60, max_achievable: 'unknown',
         note: 'the target is a cap; what you get depends on resolution, quality, light and the network', presets: [0, 1, 2, 5, 10, 15, 20, 25, 30] });
       case 'GET /stream': res.writeHead(302, { Location: `http://${(req.headers.host || 'localhost').split(':')[0]}:${SPORT}/stream${password ? '?token=' + token() : ''}` }); return res.end();
@@ -193,6 +193,7 @@ function createMock(opts) {
       case 'POST /api/camera': {
         const errors = {};
         if (j.resolution !== undefined) { const r = supported.find(x => x.name === String(j.resolution).toUpperCase()); if (r) st.res = r; else errors.resolution = 'not supported by this sensor: ' + j.resolution; }
+        if (j.still_resolution !== undefined) { const r = supported.find(x => x.name === String(j.still_resolution).toUpperCase()); if (r) st.still = r; else errors.still_resolution = 'not supported by this sensor: ' + j.still_resolution; }
         if (j.fps !== undefined) st.fps = Math.max(0, Math.min(60, +j.fps));
         D.controls.forEach(c => { if (j[c.name] !== undefined) { const v = +j[c.name]; if (v < c.min || v > c.max) errors[c.name] = `${c.name}: ${c.min} to ${c.max}`; else st.ctl[c.name] = v; } });
         const good = !Object.keys(errors).length;
@@ -200,7 +201,7 @@ function createMock(opts) {
       }
       case 'GET /capture': {
         const f = frame();
-        const h = { 'Content-Type': 'image/jpeg', 'X-Frame-Seq': String(st.seq), 'X-Timestamp': (Date.now() / 1000).toFixed(6), 'X-Frame-Size': `${st.res.w}x${st.res.h}`,
+        const h = { 'Content-Type': 'image/jpeg', 'X-Frame-Seq': String(st.seq), 'X-Timestamp': (Date.now() / 1000).toFixed(6), 'X-Frame-Size': url.searchParams.get('still') === '0' ? `${st.res.w}x${st.res.h}` : `${st.still.w}x${st.still.h}`,
           'Access-Control-Expose-Headers': 'X-Frame-Seq, X-Timestamp, X-Frame-Size, X-Saved-Path, X-Save-Error' };
         if (url.searchParams.get('save') === '1') { const sp = '/photos/' + stamp() + '-' + st.seq + '.jpg'; save(sp, f); h['X-Saved-Path'] = sp; }
         return send(res, 200, f, h);

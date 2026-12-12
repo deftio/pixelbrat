@@ -502,6 +502,15 @@ void test_wifi_reason_text() {
   TEST_ASSERT_EQUAL_STRING("could not connect", pb::wifiReasonText(9999));
 }
 
+void test_reset_reason_text() {
+  TEST_ASSERT_EQUAL_STRING("power on", pb::resetReasonText(1));
+  TEST_ASSERT_EQUAL_STRING("crash (panic)", pb::resetReasonText(4));
+  TEST_ASSERT_EQUAL_STRING("crash (task watchdog)", pb::resetReasonText(6));
+  TEST_ASSERT_NOT_NULL(strstr(pb::resetReasonText(9), "brownout"));
+  TEST_ASSERT_NOT_NULL(strstr(pb::resetReasonText(0), "USB"));
+  TEST_ASSERT_EQUAL_STRING("unknown", pb::resetReasonText(99));
+}
+
 void test_const_eq() {
   TEST_ASSERT_TRUE(pb::constEq("hunter22", "hunter22"));
   TEST_ASSERT_FALSE(pb::constEq("hunter22", "hunter23"));
@@ -532,6 +541,15 @@ void test_photo_cmd_parse() {
                           "resend 99999999999 1", "SNAP", "delete"})
     TEST_ASSERT_EQUAL_MESSAGE(pb::PHOTO_BAD, pb::parsePhotoCmd(bad).kind, bad);
   TEST_ASSERT_EQUAL(pb::PHOTO_BAD, pb::parsePhotoCmd(nullptr).kind);
+}
+
+void test_ble_idle_only_when_nothing_needs_it() {
+  TEST_ASSERT_TRUE(pb::bleIdle(false, true, false, false, false));
+  TEST_ASSERT_FALSE(pb::bleIdle(true, true, false, false, false));    // ble always on
+  TEST_ASSERT_FALSE(pb::bleIdle(false, false, false, false, false));  // WiFi down: Bluetooth may be the only way in
+  TEST_ASSERT_FALSE(pb::bleIdle(false, true, true, false, false));    // someone is connected
+  TEST_ASSERT_FALSE(pb::bleIdle(false, true, false, true, false));    // setup window open
+  TEST_ASSERT_FALSE(pb::bleIdle(false, true, false, false, true));    // a photo is going out
 }
 
 void test_since_counts_from_the_first_true() {
@@ -595,10 +613,12 @@ int main(int, char**) {
   RUN_TEST(test_timelapse_count_limit);
   RUN_TEST(test_timelapse_skips_missed_slots_and_duration);
   RUN_TEST(test_wifi_reason_text);
+  RUN_TEST(test_reset_reason_text);
   RUN_TEST(test_const_eq);
   RUN_TEST(test_crc32_known_values);
   RUN_TEST(test_photo_cmd_parse);
   RUN_TEST(test_photo_packets_cover_the_photo);
+  RUN_TEST(test_ble_idle_only_when_nothing_needs_it);
   RUN_TEST(test_since_counts_from_the_first_true);
   RUN_TEST(test_timelapse_clamps_interval);
   RUN_TEST(test_help_entries_complete_and_findable);

@@ -3,14 +3,17 @@
 //
 // Bluetooth slows WiFi (it needs WiFi modem sleep), so it starts only when needed: no WiFi
 // saved, WiFi unreachable for PB_WIFI_CONNECT_TIMEOUT_MS, `ble open` or a long press on BOOT,
-// or always with `ble always on`. Once on, it stays on until the next restart.
+// or always with `ble always on`. It switches itself off again (unless always on) once WiFi has
+// been up for BLE_IDLE_OFF_MS with nothing connected over Bluetooth; Bluedroid cannot start
+// twice in one boot, so asking for it after that restarts the camera with Bluetooth on.
 #pragma once
 #include <Arduino.h>
 
 void bleBegin(const String& name);   // remembers the name; bleLoop() starts Bluetooth when needed
 void bleRequest();                  // start Bluetooth now, if it is not on
 bool bleOn();
-const char* bleWhy();               // why it started: "always on", "no WiFi saved", "asked for", "WiFi out of reach"                       // started (stays on until restart)
+bool bleStopped();                 // switched off this boot to give WiFi its speed back
+const char* bleWhy();               // why it started: "always on", "no WiFi saved", "asked for", "WiFi out of reach"
 void bleLoop();
 void bleOpenWindow(uint32_t ms);
 void bleClose();

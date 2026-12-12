@@ -12,7 +12,9 @@
 // ---- Camera and frames ----
 #define PB_FRAME_SLOTS         4          // shared JPEG buffers (PSRAM); a slow consumer holds at most one
 #define PB_IDLE_FPS            2          // acquisition rate with nobody watching (keeps exposure settled)
-#define PB_DEFAULT_FRAMESIZE   8          // VGA
+#define PB_DEFAULT_FRAMESIZE   11         // video: HD 1280x720 (framesize_t)
+#define PB_STILL_SETTLE_MS     250        // after switching the sensor to the photo size, frames begun before this are not used
+#define PB_DEFAULT_STILLSIZE   13         // photos: UXGA 1600x1200, or the sensor's largest if smaller
 #define PB_DEFAULT_FPS         15
 
 // ---- Streaming ----
@@ -33,6 +35,10 @@
 // ---- WiFi and Bluetooth ----
 #define PB_WIFI_CONNECT_TIMEOUT_MS (20UL * 1000UL)   // then the access point fallback starts (if enabled)
 #define BLE_BOOT_WINDOW_MS   (5UL * 60UL * 1000UL)   // Bluetooth WiFi setup open after boot
+#define BLE_IDLE_OFF_MS      (2UL * 60UL * 1000UL)   // Bluetooth off after this long idle with WiFi up (not `ble always on`)
 #define BLE_MANUAL_WINDOW_MS (5UL * 60UL * 1000UL)   // after `ble open` or a long press on BOOT
 #define BLE_NOTIFY_PER_TICK  8
 #define BLE_PHOTO_PER_TICK   12          // photo packets per 10 ms at most, while the stack has free buffers
+#define PB_ANNOUNCE_QUEUE    8           // console announcements waiting to be printed
+#define BLE_ATTR_MAX         512         // the most a characteristic value can hold
+#define BLE_STATUS_REFRESH_MS 4000       // the Bluetooth status's measured rates are at most this old

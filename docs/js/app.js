@@ -29,7 +29,10 @@
       var init = { method: method, headers: {} };
       if (body !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); }
       return fetch(base + path, init).then(function (r) {
-        return r.json().catch(function () { return {}; }).then(function (d) {
+        return r.json().catch(function () { return null; }).then(function (d) {
+          // A 200 that does not parse was cut short on the way (a weak or busy WiFi link).
+          if (!d && r.ok) throw new Error('the camera\'s reply was cut short: the WiFi link is weak or busy');
+          d = d || {};
           if (!r.ok) { var e = new Error(d.error || (r.status + ' ' + r.statusText)); e.status = r.status; e.data = d; throw e; }
           return d;
         });
@@ -41,7 +44,7 @@
       post: function (p, b) { return json('POST', p, b || {}); },
       del: function (p) { return json('DELETE', p); },
       capture: function (q) {
-        return fetch(base + '/capture' + (q || '?fresh=1'), { cache: 'no-store' }).then(function (r) {
+        return fetch(base + '/capture' + (q || ''), { cache: 'no-store' }).then(function (r) {
           if (!r.ok) return r.json().catch(function () { return {}; }).then(function (d) { throw new Error(d.error || r.statusText); });
           return r.blob().then(function (b) {
             return { blob: b, seq: +r.headers.get('X-Frame-Seq') || 0, ts: +r.headers.get('X-Timestamp') || 0,
@@ -122,7 +125,8 @@
       },
       console: function (onOutput) {
         setTimeout(function () { onOutput('Pixelbrat ' + VERSION + ' web console (simulated camera). Type help.\npixelbrat> '); }, 0);
-        return { send: function (line) { setTimeout(function () { onOutput(sim.cli(line) + 'pixelbrat> '); }, 30); }, close: function () {} };
+        var off = sim.on('console', function (t) { onOutput('\x1b[2K# ' + t + '\npixelbrat> '); });
+        return { send: function (line) { setTimeout(function () { onOutput(sim.cli(line) + 'pixelbrat> '); }, 30); }, close: off };
       }
     };
   }
@@ -228,7 +232,10 @@
     '--pb-ok': '#4ade80', '--pb-warn': '#fbbf24', '--pb-bad': '#f87171', '--pb-code': '#0a0f1d', '--pb-stage': '#05070d'
   };
   var RULES = {
-    ':root': LIGHT, 'html.bw_theme_alt': DARK,
+    ':root': Object.assign({ '--pb-pad': '32px' }, LIGHT), 'html.bw_theme_alt': DARK,
+    // GitHub's page column: 1012px wide, side padding 16 / 24 / 32px as the window grows
+    '@media (max-width: 1011px)': { ':root': { '--pb-pad': '24px' } },
+    '@media (max-width: 543px)': { ':root': { '--pb-pad': '16px' } },
     'html, body': { margin: 0, background: 'var(--pb-bg)', color: 'var(--pb-text)', font: '14.5px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' },
     '.pb_app': { minHeight: '100vh', display: 'flex', flexDirection: 'column' },
     '.pb_app *': { boxSizing: 'border-box' },
@@ -253,7 +260,7 @@
     '.pb_nav a:hover': { color: '#fff', background: 'rgba(255,255,255,.06)' },
     '.pb_nav a.pb_active': { color: '#04111a', background: 'linear-gradient(120deg,#22d3ee,#a78bfa)' },
     '.pb_banner': { background: 'linear-gradient(90deg, rgba(192,38,211,.18), rgba(8,145,178,.18))', color: 'var(--pb-text)', padding: '7px 16px', fontSize: '13px', borderBottom: '1px solid var(--pb-border)' },
-    '.pb_main': { flex: 1, width: '100%', maxWidth: '1320px', margin: '0 auto', padding: '16px' },
+    '.pb_main': { flex: 1, width: '100%', maxWidth: '1012px', margin: '0 auto', padding: '16px var(--pb-pad)', boxSizing: 'border-box' },
     // cards and layout
     '.pb_grid': { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 340px', gap: '16px', alignItems: 'start' },
     '.pb_grid2': { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '16px', alignItems: 'start' },
@@ -327,7 +334,9 @@
     '.pb_thumb img': { width: '100%', display: 'block', aspectRatio: '4/3', objectFit: 'cover', cursor: 'zoom-in' },
     '.pb_thumb div': { padding: '6px 8px', display: 'flex', justifyContent: 'space-between', gap: '6px', fontFamily: mono },
     // terminal
-    '.pb_term': { background: '#05070d', color: '#d6f5ff', fontFamily: mono, fontSize: '13px', lineHeight: 1.45, padding: '12px', borderRadius: '10px', height: '58vh', overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word', margin: 0 },
+    // docs/js/term.js sets the rest: whole rows of a monospace font, terminal scrolling
+    '.pb_term': { background: '#05070d', color: '#d6f5ff', padding: '0 12px', borderRadius: '10px', margin: 0, outline: 'none' },
+    '.pb_term:focus-visible': { boxShadow: '0 0 0 2px var(--pb-accent, #22d3ee)' },
     '.pb_term_in': { display: 'flex', gap: '8px', marginTop: '8px' },
     '.pb_term_in input': { fontFamily: mono },
     // filters
@@ -353,9 +362,9 @@
     '.pb_toast.pb_bad': { borderLeftColor: 'var(--pb-bad)' },
     '.pb_foot': { textAlign: 'center', color: 'var(--pb-muted)', fontSize: '12px', padding: '18px' },
     '.pb_embedded .pb_top': { top: '52px' },
-    // on the website, line up with the site's column (docs/site.js: 1180px, 24px padding)
-    '.pb_embedded .pb_top_in, .pb_embedded .pb_nav, .pb_embedded .pb_main': { maxWidth: '1180px', marginLeft: 'auto', marginRight: 'auto', paddingLeft: '24px', paddingRight: '24px' },
-    '.pb_embedded .pb_banner': { paddingLeft: 'max(24px, calc((100% - 1180px) / 2 + 24px))', paddingRight: '24px' },
+    // the bar, tabs and banner line up with the page column (as docs/site.js: 1012px, GitHub's padding)
+    '.pb_top_in, .pb_nav, .pb_main': { maxWidth: '1012px', marginLeft: 'auto', marginRight: 'auto', paddingLeft: 'var(--pb-pad)', paddingRight: 'var(--pb-pad)', boxSizing: 'border-box' },
+    '.pb_banner': { paddingLeft: 'max(var(--pb-pad), calc((100% - 1012px) / 2 + var(--pb-pad)))', paddingRight: 'var(--pb-pad)' },
     '@media (max-width: 760px)': { '.pb_embedded .pb_top': { position: 'static' } },
     '@media (max-width: 900px)': { '.pb_grid': { gridTemplateColumns: '1fr' }, '.pb_stage_pair': { gridTemplateColumns: '1fr' }, '.pb_chips .pb_chip_opt': { display: 'none' } },
     '@media (prefers-reduced-motion: reduce)': { '*': { transition: 'none !important', animation: 'none !important' } }
@@ -456,7 +465,15 @@
       bw.pub('pb.' + ev, d);
     });
 
-    Promise.all([T.get('/api/info'), T.get('/api/capabilities'), T.get('/api/status'), T.get('/api/camera')]).then(function (r) {
+    // On a weak link a reply can be cut short: try the first load a few times before giving up.
+    function load(tries) {
+      return Promise.all([T.get('/api/info'), T.get('/api/capabilities'), T.get('/api/status'), T.get('/api/camera')]).catch(function (e) {
+        if (tries <= 1) throw e;
+        put('pb_view', note('The camera answered slowly (' + e.message + '); trying again…', 'warn'));
+        return new Promise(function (ok) { setTimeout(ok, 1500); }).then(function () { return load(tries - 1); });
+      });
+    }
+    load(4).then(function (r) {
       S.info = r[0]; S.caps = r[1]; S.status = r[2]; S.camera = r[3];
       bw.patch('pb_name', S.info.name || 'Pixelbrat');
       bw.patch('pb_ver', 'v' + S.info.firmware);
@@ -467,15 +484,15 @@
       if (!T.simulated && !(S.status && S.status.time)) T.post('/api/time', { epoch_ms: Date.now() }).catch(function () {});
       route();
     }, function (e) {
-      put('pb_view', card('Cannot reach the camera', [note(e.message, 'bad'), { t: 'p', c: 'Check that it is powered and on this network, then reload.' }]));
+      put('pb_view', card('Cannot reach the camera', [note(e.message, 'bad'), { t: 'p', c: 'Check that it is powered and on this network, then reload. If the camera has Bluetooth on (it turns itself off a few minutes after WiFi is back), WiFi is slower until then. Hotel and guest networks may keep devices apart.' }]));
     });
     root.addEventListener('hashchange', route);
-    setInterval(function () { if (S.status) { S.history.push({ t: Date.now(), fps: S.status.camera.fps }); if (S.history.length > 300) S.history.shift(); } }, 2000);
+    setInterval(function () { if (S.status && S.status.camera) { S.history.push({ t: Date.now(), fps: S.status.camera.fps }); if (S.history.length > 300) S.history.shift(); } }, 2000);
   }
 
   function header() {
     var s = S.status;
-    if (!s) return;
+    if (!s || !s.camera || !s.storage || !s.record || !s.timelapse) return;
     bw.patch('pb_chip_fps', (s.camera.fps || 0).toFixed(1) + ' fps');
     bw.patch('pb_chip_res', s.camera.resolution + ' ' + s.camera.width + '×' + s.camera.height);
     bw.patch('pb_chip_sd', s.storage.mounted ? 'SD ' + fmtBytes(s.storage.free_bytes) + ' free' : 'no SD');
@@ -511,7 +528,7 @@
     if (mode === 'poll') {
       (function loop() {
         if (stop) return;
-        T.capture('?fresh=1').then(function (c) { return createImageBitmap(c.blob); }).then(function (bmp) {
+        T.capture('?still=0&fresh=1').then(function (c) { return createImageBitmap(c.blob); }).then(function (bmp) {
           if (!stop) onFrame(bmp, bmp.width, bmp.height);
           setTimeout(loop, 0);
         }, function () { setTimeout(loop, 1000); });
@@ -575,7 +592,9 @@
     var resOpts = (caps.camera.resolutions || []).map(function (wh, i) { return { value: caps.camera.resolution_names[i], text: wh[0] + '×' + wh[1] + ' ' + caps.camera.resolution_names[i] }; });
     var q = cam.controls.filter(function (c) { return c.name === 'quality'; })[0];
     return card('Camera', [
-      field('Resolution', select('pb_res', resOpts, cam.resolution && cam.resolution.name, function (e) { pushCamera('resolution', e.target.value); })),
+      field('Video resolution', select('pb_res', resOpts, cam.resolution && cam.resolution.name, function (e) { pushCamera('resolution', e.target.value); }), 'the stream, recording and motion detection'),
+      field('Photo resolution', select('pb_still', resOpts, cam.still_resolution && cam.still_resolution.name, function (e) { pushCamera('still_resolution', e.target.value); }),
+        'photos (Capture, Bluetooth, timelapse); the stream shows a frame or two at this size while one is taken'),
       field('Frame rate (target)', select('pb_fps', [0, 1, 2, 5, 10, 15, 20, 25, 30].map(function (f) { return { value: f, text: f ? f + ' fps' : 'as fast as possible' }; }), cam.fps_target,
         function (e) { pushCamera('fps', +e.target.value); }), 'a cap; the measured rate is shown on the picture'),
       q ? controlWidget(q, function (c, v) { pushCamera(c.name, v); }) : null,
@@ -614,10 +633,10 @@
       onLeave(function () { var i = bw.el('pb_live_img'); if (i) i.src = ''; });
     }
     function snapshot() {
-      T.capture('?fresh=1').then(function (c) { download(c.blob, 'pixelbrat-' + stampName() + '.jpg'); }, fail);
+      T.capture('').then(function (c) { download(c.blob, 'pixelbrat-' + stampName() + '.jpg'); }, fail);
     }
     function saveSd() {
-      T.capture('?fresh=1&save=1').then(function (c) { c.saved ? toast('Saved ' + c.saved) : toast(c.saveError || 'Not saved (no SD card?)', true); }, fail);
+      T.capture('?save=1').then(function (c) { c.saved ? toast('Saved ' + c.saved) : toast(c.saveError || 'Not saved (no SD card?)', true); }, fail);
     }
     function recToggle() {
       var active = S.status && S.status.record.active;
@@ -676,7 +695,7 @@
 
   function viewCapture() {
     function take(save) {
-      return T.capture(save ? '?fresh=1&save=1' : '?fresh=1').then(function (c) {
+      return T.capture(save ? '?save=1' : '').then(function (c) {
         var item = { url: URL.createObjectURL(c.blob), blob: c.blob, seq: c.seq, size: c.blob.size, at: new Date(), saved: c.saved };
         S.captures.unshift(item);
         if (S.captures.length > 60) URL.revokeObjectURL(S.captures.pop().url);
@@ -705,7 +724,7 @@
     return { t: 'div', a: { class: 'pb_stack' }, c: [
       { t: 'div', a: { class: 'pb_grid2' }, c: [
         card('Take a photo', [
-          { t: 'p', a: { class: 'pb_muted' }, c: 'A fresh JPEG straight from the sensor, at the current resolution and quality.' },
+          { t: 'p', a: { class: 'pb_muted' }, c: 'A fresh JPEG straight from the sensor, at the photo resolution' + (S.camera && S.camera.still_resolution ? ' (' + S.camera.still_resolution.name + ' ' + S.camera.still_resolution.width + '×' + S.camera.still_resolution.height + ')' : '') + '. Change it in Live, under Camera: Photo resolution.' },
           { t: 'div', a: { class: 'pb_row' }, c: [btn('Take photo', function () { take(false); }, 'primary'), btn('Take and save to SD', function () { take(true); })] }
         ]),
         card('Burst', [
@@ -870,7 +889,7 @@
       shots = [];
       bw.patch('pb_btl_go', 'Stop');
       function shoot() {
-        T.capture('?fresh=1').then(function (c) { return createImageBitmap(c.blob); }).then(function (b) { shots.push(b); bw.patch('pb_btl_n', shots.length + ' frames'); }, fail);
+        T.capture('?still=0&fresh=1').then(function (c) { return createImageBitmap(c.blob); }).then(function (b) { shots.push(b); bw.patch('pb_btl_n', shots.length + ' frames'); }, fail);
       }
       shoot();
       timer = setInterval(shoot, iv);
@@ -944,11 +963,22 @@
       T.get('/api/storage').then(function (s) {
         S.storage = s;
         var pct = s.total_bytes ? s.used_bytes / s.total_bytes * 100 : 0;
-        put('pb_storage', s.mounted ? [
+        if (s.formatting) { put('pb_storage', note('Formatting the card… a large card takes up to a minute.', 'warn')); return setTimeout(function () { load(path); }, 2500); }
+        var actions = s.supported ? { t: 'div', a: { class: 'pb_row', style: 'margin-top:8px' }, c: [
+          s.mounted ? null : btn('Mount card', function () { T.post('/api/cli', { cmd: 'fs mount' }).then(function (d) { toast(d.output.trim()); load(path); }, fail); }, 'sm'),
+          btn('Format card…', format, 'sm')
+        ] } : null;
+        put('pb_storage', [s.mounted ? [
           { t: 'div', a: { class: 'pb_row pb_mono' }, c: [s.card + ' (' + s.interface + ')', { t: 'span', a: { class: 'pb_spacer' } }, fmtBytes(s.used_bytes) + ' used · ' + fmtBytes(s.free_bytes) + ' free of ' + fmtBytes(s.total_bytes)] },
           { t: 'div', a: { class: 'pb_meter', style: 'margin-top:6px' }, c: { t: 'div', a: { style: 'width:' + pct.toFixed(1) + '%' } } }
-        ] : note(s.supported ? 'No card mounted. Insert a FAT32 or exFAT microSD card and run "fs mount" in the Terminal.' : 'This board has no SD card slot.', 'warn'));
+        ] : note(s.supported ? 'No card mounted. The camera reads FAT32 cards. Cards over 32 GB come as exFAT, which it cannot read: Format card makes any card FAT32 (and erases it).' : 'This board has no SD card slot.', 'warn'),
+        s.format_error ? note('The last format failed: ' + s.format_error, 'bad') : null, actions]);
       }, function () {});
+    }
+    // Same as fs format yes at the console: erases the card, makes it FAT32. Needs trust on the web.
+    function format() {
+      if (!confirm('Erase everything on the SD card and format it FAT32? Recording and timelapse stop.')) return;
+      T.post('/api/cli', { cmd: 'fs format yes' }).then(function (d) { toast(d.output.trim()); load(path); }, fail);
     }
     function crumbs() {
       var parts = path.split('/').filter(Boolean), out = [{ t: 'button', a: { class: 'pb_link', onclick: function () { load('/'); } }, c: 'sd:' }], acc = '';
@@ -1270,7 +1300,8 @@
             ['Sensor', S.info.sensor.model + ' ' + S.info.sensor.pid],
             ['Chip', S.info.chip.model + ' rev ' + S.info.chip.revision + ', ' + fmtBytes(S.info.chip.flash_bytes) + ' flash, ' + fmtBytes(S.info.chip.psram_bytes) + ' PSRAM'],
             ['Web password', cfg.auth ? 'set' : 'not set (auth set <password>, over USB)'],
-            ['Boots', String(cfg.boot_count)]
+            ['Boots', String(cfg.boot_count)],
+            ['Last restart', cfg.last_restart || '–']
           ].map(function (r) { return { t: 'tr', c: [{ t: 'td', a: { class: 'pb_muted' }, c: r[0] }, { t: 'td', c: r[1] }] }; }) } }
         ]),
         card('Options', [
@@ -1302,39 +1333,45 @@
   // Terminal
   // =====================================================================================
 
+  // The console session opens on the first visit to Terminal and stays open while you use the
+  // other views, so the Terminal shows what they did (the camera announces each change).
+  var termSink = null;
+  function termOut(s) {
+    if (termSink) return termSink(s);
+    S.termText = (S.termText || '') + s;
+    if (S.termText.length > 80000) S.termText = S.termText.slice(-60000);
+  }
+
   function viewTerminal() {
-    var con = null, hist = S.termHistory || (S.termHistory = []), hpos = -1, text = S.termText || '';
-    function out(s) {
-      text += s.replace(/\r/g, '');
-      if (text.length > 60000) text = text.slice(-50000);
-      S.termText = text;
-      bw.patch('pb_term', text);
-      var el = bw.el('pb_term');
-      if (el) el.scrollTop = el.scrollHeight;
-    }
+    var term = null, hist = S.termHistory || (S.termHistory = []), hpos = -1;
+    function out(s) { termOut(s); }
     function send(line) {
+      if (term) term.follow();
       out(line + '\n');
       if (line.trim()) { hist.push(line); if (hist.length > 100) hist.shift(); }
       hpos = -1;
-      if (line.trim() === 'clear') { text = ''; out('pixelbrat> '); return; }
-      con.send(line);
+      if (line.trim() === 'clear') { term.clear(); out('pixelbrat> '); return; }
+      S.con.send(line);
     }
     function key(e) {
+      if (term && term.pageKeys(e)) return;
       if (e.key === 'Enter') { send(e.target.value); e.target.value = ''; e.preventDefault(); }
       else if (e.key === 'ArrowUp' && hist.length) { hpos = hpos < 0 ? hist.length - 1 : Math.max(0, hpos - 1); e.target.value = hist[hpos]; e.preventDefault(); }
       else if (e.key === 'ArrowDown' && hpos >= 0) { hpos++; e.target.value = hpos < hist.length ? hist[hpos] : ''; if (hpos >= hist.length) hpos = -1; e.preventDefault(); }
     }
     function start() {
-      con = T.console(out);
-      if (text) out('');
+      term = PixelbratTerm.create(bw.el('pb_term'), { fit: 0.58, minRows: 10, maxRows: 40 });
+      term.write(S.termText || '');
+      termSink = function (s) { term.write(s); S.termText = term.text(); };
+      if (!S.con) S.con = T.console(termOut);
       var i = bw.el('pb_term_in');
       if (i) i.focus();
     }
-    onLeave(function () { if (con) con.close(); });
+    onLeave(function () { termSink = null; });
     var quick = ['help', 'status', 'cam controls', 'cam resolution list', 'stats', 'fs ls', 'motion', 'help cam resolution'];
     return { t: 'div', a: { class: 'pb_stack' }, o: { mounted: start }, c: [
       card('Console', [
-        { t: 'pre', a: { class: 'pb_term', id: 'pb_term', 'aria-live': 'polite', onclick: function () { var i = bw.el('pb_term_in'); if (i) i.focus(); } }, c: text },
+        { t: 'div', a: { class: 'pb_term', id: 'pb_term', 'aria-label': 'Console output', onclick: function () { if (!String(window.getSelection())) { var i = bw.el('pb_term_in'); if (i) i.focus(); } } } },
         { t: 'div', a: { class: 'pb_term_in' }, c: [
           { t: 'input', a: { class: 'pb_input', id: 'pb_term_in', placeholder: 'type a command (help lists them)', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Command', onkeydown: key } },
           btn('Send', function () { var i = bw.el('pb_term_in'); send(i.value); i.value = ''; i.focus(); }, 'primary')
@@ -1389,7 +1426,7 @@
       var n = 5, times = [], t;
       (function one() {
         t = performance.now();
-        T.capture('?fresh=0').then(function (c) {
+        T.capture('?still=0').then(function (c) {
           times.push(performance.now() - t);
           if (times.length < n) one();
           else bw.patch('pb_d_lat', 'capture round trip: ' + Math.min.apply(null, times).toFixed(0) + ' ms best, ' + (times.reduce(function (a, b) { return a + b; }) / n).toFixed(0) + ' ms mean (' + fmtBytes(c.blob.size) + ')');

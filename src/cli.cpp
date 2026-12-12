@@ -15,11 +15,13 @@
 #include <WiFi.h>
 #include <XelpArduino.h>
 #include <esp_idf_version.h>
+#include <esp_system.h>
 
 #include "ble.h"
 #include "camera.h"
 #include "config.h"
 #include "core/help.h"
+#include "core/link.h"
 #include "core/paths.h"
 #include "core/resolutions.h"
 #include "core/stats.h"
@@ -231,7 +233,7 @@ static void cmdVersion(XelpArduino& c, int, const char**) {
 static void cmdUptime(XelpArduino& c, int, const char**) {
   char b[24];
   formatUptime(b, sizeof b, deviceUptimeS());
-  c.printf("up %s (boot %lu)\n", b, (unsigned long)settings.bootCount);
+  c.printf("up %s (boot %lu; last restart: %s)\n", b, (unsigned long)settings.bootCount, pb::resetReasonText((int)esp_reset_reason()));
 }
 
 static void printWifiLine(Print& o) {
@@ -249,10 +251,12 @@ static void printWifiLine(Print& o) {
 }
 
 static void printBleLine(Print& o) {
-  if (!bleOn())
+  if (bleStopped())
+    o.println("  ble      off since WiFi came back, so WiFi runs at full speed (ble open or a long press on BOOT restarts the camera with it on)");
+  else if (!bleOn())
     o.println("  ble      off, so WiFi runs at full speed (starts when WiFi is down, on a long press on BOOT, or ble open)");
   else
-    o.printf("  ble      on (%s)%s, %s; WiFi setup %s (WiFi is slower while Bluetooth is on)\n", bleWhy(), settings.bleAlways ? "" : " until restart",
+    o.printf("  ble      on (%s)%s, %s; WiFi setup %s (WiFi is slower while Bluetooth is on)\n", bleWhy(), settings.bleAlways ? "" : ", off again 2 minutes after WiFi is up and nothing is connected",
              bleConnected() ? "connected" : "advertising", bleSetupOpen() ? "open" : "closed");
 }
 
@@ -263,8 +267,9 @@ static void cmdStatus(XelpArduino& c, int, const char**) {
   formatUptime(up, sizeof up, deviceUptimeS());
   c.printf("%s  up %s\n", settings.name.c_str(), up);
   if (cameraOk())
-    c.printf("  camera   %s %s %dx%d, target %d fps, measured %.1f fps, quality %d\n", cameraSensorName(),
-             r ? r->name : "?", r ? r->w : 0, r ? r->h : 0, cameraFpsTarget(), cs.fps, cameraGetControl(C_QUALITY));
+    c.printf("  camera   %s video %s %dx%d (target %d fps, measured %.1f), photos %s, quality %d\n", cameraSensorName(),
+             r ? r->name : "?", r ? r->w : 0, r ? r->h : 0, cameraFpsTarget(), cs.fps,
+             resByIndex(cameraStillFramesize()) ? resByIndex(cameraStillFramesize())->name : "?", cameraGetControl(C_QUALITY));
   else
     c.printf("  camera   not available: %s\n", cameraError());
   StreamStats ss = streamStats();
@@ -346,11 +351,19 @@ static void cmdReboot(XelpArduino& c, int, const char**) {
 // ---------------- cam ----------------
 
 static void printResolutions(XelpArduino& c) {
-  int cur = cameraFramesize();
-  c.printf("%s supports:\n", cameraSensorName());
+  int video = cameraFramesize(), photo = cameraStillFramesize();
+  c.printf("%s supports (v = video, p = photos):\n", cameraSensorName());
   for (size_t i = 0; i < RESOLUTION_COUNT; i++)
     if (cameraResolutionSupported(i))
-      c.printf("  %c %4u x %-4u %s\n", (int)i == cur ? '*' : ' ', RESOLUTIONS[i].w, RESOLUTIONS[i].h, RESOLUTIONS[i].name);
+      c.printf("  %c%c %4u x %-4u %s\n", (int)i == video ? 'v' : ' ', (int)i == photo ? 'p' : ' ', RESOLUTIONS[i].w, RESOLUTIONS[i].h,
+               RESOLUTIONS[i].name);
+}
+
+static void printBothResolutions(Print& c) {
+  const Resolution* v = resByIndex(cameraFramesize());
+  const Resolution* p = resByIndex(cameraStillFramesize());
+  c.printf("video  %ux%u %s  (stream, recording, motion)      cam resolution video <size>\n", v ? v->w : 0, v ? v->h : 0, v ? v->name : "?");
+  c.printf("photo  %ux%u %s  (capture, Bluetooth, timelapse)  cam resolution photo <size>\n", p ? p->w : 0, p ? p->h : 0, p ? p->name : "?");
 }
 
 static void printControl(XelpArduino& c, const ControlDef& d) {
@@ -370,9 +383,10 @@ static void printControl(XelpArduino& c, const ControlDef& d) {
 static void camStatus(XelpArduino& c) {
   CameraStats cs = cameraStats();
   const Resolution* r = resByIndex(cameraFramesize());
-  c.printf("%s %s %dx%d, quality %d, fps target %d%s, measured %.1f\n", cameraSensorName(), r ? r->name : "?",
-           r ? r->w : 0, r ? r->h : 0, cameraGetControl(C_QUALITY), cameraFpsTarget(),
+  c.printf("%s, quality %d, fps target %d%s, measured %.1f\n", cameraSensorName(), cameraGetControl(C_QUALITY), cameraFpsTarget(),
            cameraFpsTarget() ? "" : " (as fast as possible)", cs.fps);
+  (void)r;
+  printBothResolutions(c);
   c.printf("frames %lu, dropped %lu, errors %lu, last seq %lu\n", (unsigned long)cs.frames, (unsigned long)cs.dropped,
            (unsigned long)cs.errors, (unsigned long)cs.lastSeq);
 }
@@ -395,17 +409,18 @@ static void cmdCam(XelpArduino& c, int argc, const char** argv) {
   }
   if (is(sub, "resolutions") || (is(sub, "resolution") && argc == 3 && is(argv[2], "list"))) { printResolutions(c); return; }
   if (is(sub, "resolution")) {
-    if (argc == 2) {
-      const Resolution* r = resByIndex(cameraFramesize());
-      c.printf("resolution %ux%u %s\n", r ? r->w : 0, r ? r->h : 0, r ? r->name : "?");
-      return;
-    }
-    String v = argv[2];
-    if (argc >= 4) v += String(" ") + argv[3];
-    if (!deviceApplyCamera("resolution", v.c_str(), err)) { c.println(err); return; }
+    if (argc == 2) { printBothResolutions(c); return; }
+    // cam resolution [video | photo] <name | w h>; without video or photo, the video size.
+    int a = 2;
+    const char* key = "resolution";
+    if (is(argv[2], "video")) a = 3;
+    else if (is(argv[2], "photo") || is(argv[2], "still")) { a = 3; key = "still_resolution"; }
+    if (argc <= a) { printBothResolutions(c); return; }
+    String v = argv[a];
+    if (argc > a + 1) v += String(" ") + argv[a + 1];
+    if (!deviceApplyCamera(key, v.c_str(), err)) { c.println(err); return; }
     settingsSaveSoon();
-    const Resolution* r = resByIndex(cameraFramesize());
-    c.printf("resolution %ux%u %s\n", r->w, r->h, r->name);
+    printBothResolutions(c);
     return;
   }
   if (is(sub, "formats")) { c.println("jpeg (straight from the sensor; no re-encoding on the device)"); return; }
@@ -430,9 +445,8 @@ static void cmdCam(XelpArduino& c, int argc, const char** argv) {
     return;
   }
   if (is(sub, "capture")) {
-    FrameRef f = cameraWaitNewer(cameraLatest().seq(), 1500);
-    if (!f) f = cameraLatest();
-    if (!f) { c.println("no frame from the camera"); return; }
+    FrameRef f = cameraCaptureStill(err);
+    if (!f) { c.println(err); return; }
     c.printf("frame %lu: %ux%u, %s, captured %.3f s after boot\n", (unsigned long)f.seq(), f.width(), f.height(),
              bytesText(f.len()).c_str(), f.tsUs() / 1e6);
     if (argc >= 3 && is(argv[2], "save")) {
@@ -609,7 +623,9 @@ static void cmdFs(XelpArduino& c, int argc, const char** argv) {
   String err;
   if (is(sub, "info")) {
     if (!storageConfigured()) { c.println("this board has no SD card slot"); return; }
-    if (!storageMounted()) { c.printf("SD (%s): no card mounted (fs mount)\n", storageInterface()); return; }
+    if (storageFormatting()) { c.printf("SD (%s): formatting...\n", storageInterface()); return; }
+    if (*storageFormatError()) c.printf("last format failed: %s\n", storageFormatError());
+    if (!storageMounted()) { c.printf("SD (%s): no card mounted (fs mount; a card that will not mount may need fs format)\n", storageInterface()); return; }
     c.printf("SD (%s): %s, %s used, %s free of %s\n", storageInterface(), storageCardType(),
              bytesText(storageUsed()).c_str(), bytesText(storageTotal() - storageUsed()).c_str(),
              bytesText(storageTotal()).c_str());
@@ -618,6 +634,18 @@ static void cmdFs(XelpArduino& c, int argc, const char** argv) {
   if (is(sub, "mount")) {
     if (storageMount(err)) c.println("mounted");
     else c.println(err);
+    return;
+  }
+  if (is(sub, "format")) {
+    if (!storageConfigured()) { c.println("this board has no SD card slot"); return; }
+    if (argc < 3 || !is(argv[2], "yes")) {
+      c.println("fs format erases everything on the card and makes it FAT32 (exFAT cards included; the camera");
+      c.println("cannot read exFAT). Recording and timelapse stop. To go ahead: fs format yes");
+      return;
+    }
+    if (locked(c)) return;
+    if (!storageFormatStart(err)) { c.println(err); return; }
+    c.println("formatting the SD card (a large card takes up to a minute); fs info shows when it is done");
     return;
   }
   if (is(sub, "unmount")) {
@@ -720,6 +748,7 @@ static void cmdWifi(XelpArduino& c, int argc, const char** argv) {
 static void cmdBle(XelpArduino& c, int argc, const char** argv) {
   if (argc >= 2 && is(argv[1], "open")) {
     if (locked(c)) return;
+    if (bleStopped()) c.println("restarting the camera with Bluetooth on (it cannot start twice in one boot)");
     bleOpenWindow(BLE_MANUAL_WINDOW_MS);
   } else if (argc >= 2 && is(argv[1], "close")) {
     bleClose();
@@ -729,9 +758,10 @@ static void cmdBle(XelpArduino& c, int argc, const char** argv) {
     if (locked(c)) return;
     settings.bleAlways = on;
     settingsSaveSoon();
+    if (on && bleStopped()) c.println("restarting the camera with Bluetooth on (it cannot start twice in one boot)");
     if (on) bleRequest();
     c.println(on ? "Bluetooth stays on (WiFi is slower while it is on)"
-                 : (bleOn() ? "saved: Bluetooth turns off at the next restart, and WiFi runs at full speed"
+                 : (bleOn() ? "saved: Bluetooth turns off 2 minutes after WiFi is up with nothing connected over it"
                             : "saved: Bluetooth starts only when needed"));
   } else if (argc >= 2 && !is(argv[1], "status")) {
     usage(c, "ble");
@@ -1000,7 +1030,61 @@ static void wsLoop() {
   }
 }
 
+// ---------------- announcements ----------------
+
+struct Announcement {
+  Origin from;
+  char text[160];
+};
+static Announcement annQ[PB_ANNOUNCE_QUEUE];
+static uint8_t annHead = 0, annCount = 0;
+static portMUX_TYPE annMux = portMUX_INITIALIZER_UNLOCKED;
+
+void cliAnnounce(Origin from, const char* fmt, ...) {
+  Announcement a;
+  a.from = from;
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(a.text, sizeof a.text, fmt, ap);
+  va_end(ap);
+  portENTER_CRITICAL(&annMux);
+  if (annCount == PB_ANNOUNCE_QUEUE) {   // full: drop the oldest
+    annHead = (annHead + 1) % PB_ANNOUNCE_QUEUE;
+    annCount--;
+  }
+  annQ[(annHead + annCount) % PB_ANNOUNCE_QUEUE] = a;
+  annCount++;
+  portEXIT_CRITICAL(&annMux);
+}
+
+// Each line replaces the prompt line (ESC[2K erases it; terminals and the pages' terminal view
+// understand it), then the prompt comes back below.
+static void announceLoop() {
+  for (;;) {
+    Announcement a;
+    portENTER_CRITICAL(&annMux);
+    bool any = annCount > 0;
+    if (any) {
+      a = annQ[annHead];
+      annHead = (annHead + 1) % PB_ANNOUNCE_QUEUE;
+      annCount--;
+    }
+    portEXIT_CRITICAL(&annMux);
+    if (!any) return;
+    char line[200];
+    snprintf(line, sizeof line, "\x1b[2K\r# %s\r\n%s", a.text, kPrompt);
+    {
+      DeviceGuard g;
+      if (a.from != ORIGIN_USB) Serial.print(line);   // the USB log already said it
+      if (a.from != ORIGIN_BLE) bleStream.print(line);
+    }
+    for (auto& w : wsSessions)
+      if (w.used && w.started && !w.closing) w.io.out += line;
+  }
+}
+
 void cliLoop() {
+  announceLoop();
   {
     DeviceGuard g;
     cliUsb.poll();

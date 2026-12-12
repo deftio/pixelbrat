@@ -97,12 +97,12 @@ es.addEventListener('motion', e => { const m = JSON.parse(e.data); if (m.trigger
 <tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/status</code></td><td>current operating state</td></tr>
 <tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/stats</code></td><td>runtime and performance statistics (measured)</td></tr>
 <tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/camera</code></td><td>camera settings and every supported control with range, default and value</td></tr>
-<tr><td><span class="ps_method ps_m_POST">POST</span></td><td><code>/api/camera</code></td><td>update camera settings<br><small class=ps_muted>JSON: {&quot;resolution&quot;: &quot;VGA&quot; | [640, 480], &quot;fps&quot;: 15, &quot;quality&quot;: 80, &quot;&lt;control&gt;&quot;: &lt;value&gt;, ...}</small></td></tr>
-<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/resolutions</code></td><td>resolutions the sensor supports, and the current one</td></tr>
+<tr><td><span class="ps_method ps_m_POST">POST</span></td><td><code>/api/camera</code></td><td>update camera settings<br><small class=ps_muted>JSON: {&quot;resolution&quot;: &quot;HD&quot; | [1280, 720] (video), &quot;still_resolution&quot;: &quot;UXGA&quot; (photos), &quot;fps&quot;: 15, &quot;quality&quot;: 80, &quot;&lt;control&gt;&quot;: &lt;value&gt;, ...}</small></td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/resolutions</code></td><td>resolutions the sensor supports, the video one (current) and the photo one (still)</td></tr>
 <tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/framerates</code></td><td>frame rate: target, measured, limits</td></tr>
 <tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/stream</code></td><td>stream URL (carries an access token when a password is set)</td></tr>
 <tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/stream</code></td><td>live MJPEG stream (redirects to port 81)<br><small class=ps_muted>query: fps=&lt;max per second&gt;</small></td></tr>
-<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/capture</code></td><td>the current JPEG frame (headers carry sequence number and timestamp)<br><small class=ps_muted>query: fresh=1 waits for a new frame; save=1 also stores it on the SD card</small></td></tr>
+<tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/capture</code></td><td>a photo at the photo resolution (headers carry size, sequence number and timestamp)<br><small class=ps_muted>query: save=1 also stores it on the SD card; still=0 returns the latest video frame instead (fast; fresh=1 waits for a new one)</small></td></tr>
 <tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/storage</code></td><td>storage: present, mounted, capacity, used, free</td></tr>
 <tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/api/files</code></td><td>directory listing<br><small class=ps_muted>query: path=/videos (default /), offset=0, limit=500 (at most 1000)</small></td></tr>
 <tr><td><span class="ps_method ps_m_GET">GET</span></td><td><code>/files/{path}</code></td><td>download a file<br><small class=ps_muted>query: download=1 adds Content-Disposition: attachment</small></td></tr>
@@ -128,7 +128,7 @@ es.addEventListener('motion', e => { const m = JSON.parse(e.data); if (m.trigger
 </section>
 
 <section id="commands" class="ps_card" aria-labelledby="commands-h">
-  <div class="ps_card_head"><h2 id="commands-h">Console commands</h2><span class="ps_tag">33 topics</span></div>
+  <div class="ps_card_head"><h2 id="commands-h">Console commands</h2><span class="ps_tag">34 topics</span></div>
   <div class="ps_card_body">
 <p>The same commands on USB serial (115200 baud), Bluetooth (Nordic UART) and the web console. <code>help &lt;command&gt;</code> on the camera prints all of this.</p>
 <h3 id="cmd-help"><code>help</code>: list commands, or explain one: help cam resolution</h3>
@@ -159,7 +159,7 @@ network throughput and recording.</p>
 <p>Over Bluetooth and the web console this needs trust (see help auth).</p>
 <h3 id="cmd-cam"><code>cam</code>: camera: info, resolution, fps, quality, controls, capture</h3>
 <pre>cam info | status | resolutions | formats | controls
-cam resolution [list | &lt;w&gt; &lt;h&gt; | &lt;name&gt;]
+cam resolution [video | photo] [list | &lt;w&gt; &lt;h&gt; | &lt;name&gt;]
 cam fps [list | &lt;n&gt; | 0]
 cam quality [1-100]
 cam &lt;control&gt; [value]
@@ -167,11 +167,11 @@ cam capture [save]
 cam reset</pre>
 <p>Changes apply at once and are saved (see config). Controls depend on the sensor: `cam controls`
 lists the ones this camera has, with ranges, defaults and current values.</p>
-<p class="ps_small ps_muted">Example</p><pre>cam resolution 640 480
+<p class="ps_small ps_muted">Example</p><pre>cam resolution video HD
+cam resolution photo UXGA
 cam quality 80
-cam exposure_auto off
-cam exposure 300</pre>
-<ul><li><code>cam info</code>: sensor model, id, maximum resolution, formats</li><li><code>cam status</code>: current resolution, fps target and measured, quality, frame counters</li><li><code>cam resolution</code>: set or query the capture resolution</li><li><code>cam resolutions</code>: resolutions the installed sensor supports</li><li><code>cam formats</code>: pixel formats delivered (JPEG)</li><li><code>cam fps</code>: target frame rate (a cap; 0 = as fast as possible)</li><li><code>cam quality</code>: JPEG quality, 1-100 (higher is better and larger)</li><li><code>cam controls</code>: every control this sensor supports: range, default, current</li><li><code>cam capture</code>: take a photo: details, or save it to the SD card</li><li><code>cam reset</code>: restore the default camera settings</li></ul>
+cam exposure_auto off</pre>
+<ul><li><code>cam info</code>: sensor model, id, maximum resolution, formats</li><li><code>cam status</code>: video and photo resolutions, fps target and measured, quality, frame counters</li><li><code>cam resolution</code>: show or set the video and photo resolutions</li><li><code>cam resolutions</code>: resolutions the installed sensor supports</li><li><code>cam formats</code>: pixel formats delivered (JPEG)</li><li><code>cam fps</code>: target frame rate (a cap; 0 = as fast as possible)</li><li><code>cam quality</code>: JPEG quality, 1-100 (higher is better and larger)</li><li><code>cam controls</code>: every control this sensor supports: range, default, current</li><li><code>cam capture</code>: take a photo at the photo resolution: details, or save it to the SD card</li><li><code>cam reset</code>: restore the default camera settings</li></ul>
 <h3 id="cmd-stream"><code>stream</code>: the MJPEG stream on port 81: start, stop, status, stats</h3>
 <pre>stream start | stop | status | stats</pre>
 <p>`stream stop` disconnects viewers and refuses new ones until `stream start`. Open the stream at
@@ -216,10 +216,11 @@ fs ls [dir]
 fs stat &lt;path&gt;
 fs rm &lt;path&gt;
 fs mkdir &lt;dir&gt;
-fs mount | unmount</pre>
+fs mount | unmount
+fs format yes</pre>
 <p>Paths are absolute, like /videos/20261212-120000.avi. rm removes a file or an empty directory.</p>
 <p class="ps_small ps_muted">Example</p><pre>fs ls /timelapse</pre>
-<ul><li><code>fs info</code>: card present, mounted, type, capacity, used, free</li></ul>
+<ul><li><code>fs info</code>: card present, mounted, type, capacity, used, free</li><li><code>fs format</code>: erase the card and make it FAT32 (needs trust)</li></ul>
 <h3 id="cmd-wifi"><code>wifi</code>: WiFi: status, scan, connect, access point</h3>
 <pre>wifi status
 wifi scan
@@ -239,9 +240,10 @@ ble open | close
 ble always on | off</pre>
 <p>Bluetooth carries WiFi setup, photos and a console, under the device name (see name).
 It slows WiFi while it is on (the radio has to share), so by default it starts only when needed:
-no WiFi saved, WiFi out of reach for 20 seconds, `ble open` or a long press on BOOT. Once on, it
-stays on until the next restart. `ble always on` keeps it on from boot, for photos and the console
-over Bluetooth at any time.
+no WiFi saved, WiFi out of reach for 20 seconds, `ble open` or a long press on BOOT. It turns
+itself off again once WiFi has been up for 2 minutes with nothing connected over Bluetooth; asking
+for it after that restarts the camera with it on. `ble always on` keeps it on from boot, for photos
+and the console over Bluetooth at any time.
 WiFi credentials are accepted over Bluetooth only while the setup window is open: no WiFi saved,
 WiFi down, 5 minutes after boot, or 5 minutes after `ble open` / a long press on BOOT.</p>
 <h3 id="cmd-name"><code>name</code>: device name: mDNS (&lt;name&gt;.local), Bluetooth and access point</h3>
@@ -369,7 +371,7 @@ board &lt;name&gt;</pre>
 <section id="ble" class="ps_card" aria-labelledby="ble-h">
   <div class="ps_card_head"><h2 id="ble-h">Bluetooth</h2></div>
   <div class="ps_card_body">
-    <p>Three GATT services, advertised under the device name. Bluetooth slows WiFi while it is on (the radio is shared), so by default it starts only when needed: no WiFi saved, WiFi out of reach for 20 seconds, <code>ble open</code> or a long press on BOOT. Once on, it stays on until the camera restarts; <code>ble always on</code> keeps it on from boot. The <a href="setup.html">Connect page</a> uses all three.</p>
+    <p>Three GATT services, advertised under the device name. Bluetooth slows WiFi while it is on (the radio is shared), so by default it starts only when needed: no WiFi saved, WiFi out of reach for 20 seconds, <code>ble open</code> or a long press on BOOT. It turns itself off again once WiFi has been up for 2 minutes with nothing connected over Bluetooth (asking for it after that restarts the camera with it on); <code>ble always on</code> keeps it on from boot. The <a href="setup.html">Connect page</a> uses all three.</p>
     <h3>WiFi setup</h3>
     <table>
       <thead><tr><th>UUID</th><th>Characteristic</th><th>Use</th></tr></thead>
@@ -378,7 +380,7 @@ board &lt;name&gt;</pre>
         <tr><td><code>b7e10002-3c4d-4e8a-9f21-7069786c6272</code></td><td>SSID</td><td>write</td></tr>
         <tr><td><code>b7e10003-3c4d-4e8a-9f21-7069786c6272</code></td><td>password</td><td>write only; never readable</td></tr>
         <tr><td><code>b7e10004-3c4d-4e8a-9f21-7069786c6272</code></td><td>command</td><td>write <code>connect</code>, <code>forget</code>, <code>scan</code>, <code>restart</code>, <code>always on</code> or <code>always off</code>. Every write here needs the setup window.</td></tr>
-        <tr><td><code>b7e10005-3c4d-4e8a-9f21-7069786c6272</code></td><td>status</td><td>read and notify: <code>{"name","fw","state","ssid","ip","host","ap","rssi","camera","always","setup"}</code>, plus <code>"why"</code> (why the last WiFi attempt failed, in words), <code>"scanning"</code> while scanning and <code>"refused"</code> after a write outside the setup window. A notification can be cut to the MTU: read the value for the whole of it.</td></tr>
+        <tr><td><code>b7e10005-3c4d-4e8a-9f21-7069786c6272</code></td><td>status</td><td>read and notify: <code>{"name","fw","state","ssid","ip","host","ap","rssi","camera","always","setup"}</code>, plus <code>"why"</code> (why the last WiFi attempt failed, in words), <code>"scanning"</code> while scanning and <code>"refused"</code> after a write outside the setup window. The camera details: <code>"board"</code>, <code>"res"</code> (the photo size, e.g. <code>"UXGA 1600x1200"</code>), <code>"video"</code> (the video size), <code>"max"</code> (the largest the sensor offers), <code>"fps"</code> (measured; about 2 while <code>"idle"</code>, when nobody watches), <code>"target"</code>, <code>"viewers"</code> and <code>"sent"</code> (frames per second the WiFi stream sends); they are left out if the value would pass 512 bytes. A notification comes only on a change and can be cut to the MTU: read the value for the whole of it, and read it again every few seconds for current rates.</td></tr>
         <tr><td><code>b7e10006-3c4d-4e8a-9f21-7069786c6272</code></td><td>networks</td><td>read: <code>[[ssid, rssi, secure], …]</code> after a scan</td></tr>
       </tbody>
     </table>

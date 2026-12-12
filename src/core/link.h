@@ -9,8 +9,18 @@ namespace pb {
 // reason code, in words a person can act on. Never null.
 const char* wifiReasonText(int reason);
 
+// Why the chip last restarted (esp_reset_reason_t, IDF 4.4 numbering), in words.
+const char* resetReasonText(int reason);
+
 // How long something has been true, for "out of reach for 20 s" rules. Feed it the state and the
 // time; it reads the elapsed milliseconds across millis() wrap-around, and 0 while the state is false.
+// Bluetooth may switch itself off (to give WiFi its full speed back) when it is not kept on,
+// WiFi is up, nothing is connected over Bluetooth, the setup window is closed and no photo is
+// being sent. bleLoop() waits until this has held for BLE_IDLE_OFF_MS.
+inline bool bleIdle(bool always, bool wifiUp, bool connected, bool setupOpen, bool sending) {
+  return !always && wifiUp && !connected && !setupOpen && !sending;
+}
+
 class Since {
  public:
   uint32_t update(bool state, uint32_t nowMs) {

@@ -22,7 +22,8 @@ struct Settings {
   bool bleAlways = false; // keep Bluetooth on (it slows WiFi); otherwise it starts only when needed
 
   // Camera
-  uint8_t framesize = 8;  // framesize_t (VGA)
+  uint8_t framesize = 11;  // video, framesize_t (HD)
+  uint8_t stillsize = 13;  // photos, framesize_t (UXGA)
   uint8_t fps = 15;       // target, 0 = as fast as possible
   int16_t ctl[pb::C_COUNT];
   bool streamOn = true;

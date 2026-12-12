@@ -335,6 +335,17 @@ static void sendError(AsyncWebServerRequest* r, int code, const String& msg) {
   sendJson(r, code, w.text());
 }
 
+// Who made a change from the web, for the consoles' announcements.
+static void announce(AsyncWebServerRequest* r, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
+static void announce(AsyncWebServerRequest* r, const char* fmt, ...) {
+  char what[140];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(what, sizeof what, fmt, ap);
+  va_end(ap);
+  String ip = r->client() ? r->client()->remoteIP().toString() : String("?");
+  cliAnnounce(ORIGIN_WEB, "web (%s): %s", ip.c_str(), what);
+}
 static void sendOk(AsyncWebServerRequest* r, const char* key = nullptr, const std::string& doc = "") {
   JsonWriter w;
   w.beginObject().kv("ok", true);
@@ -458,9 +469,15 @@ static void routes() {
           std::string k = j.keyAt(i);
           if ((k == "resolution") != (pass == 0)) continue;
           String err;
-          if (!deviceApplyCamera(k.c_str(), valueText(j, i).c_str(), err)) {
+          String v = valueText(j, i);
+          if (!deviceApplyCamera(k.c_str(), v.c_str(), err)) {
             errs.kv(k.c_str(), err.c_str());
             ok = false;
+          } else {
+            // as the console says it
+            if (k == "resolution") announce(r, "cam resolution video %s", v.c_str());
+            else if (k == "still_resolution") announce(r, "cam resolution photo %s", v.c_str());
+            else announce(r, "cam %s %s", k.c_str(), v.c_str());
           }
         }
       settingsSaveSoon();
@@ -495,11 +512,19 @@ static void routes() {
   });
   server.on("/capture", HTTP_GET, [](AsyncWebServerRequest* r) {
     if (!cameraOk()) { sendError(r, 503, String("camera not available: ") + cameraError()); return; }
-    cameraPoke();
-    FrameRef f = param(r, "fresh") == "1" ? cameraWaitNewer(cameraLatest().seq(), 1500) : cameraLatest();
-    if (!f) f = cameraWaitNewer(0, 1500);
-    if (!f) { sendError(r, 503, "no frame from the camera"); return; }
+    // A photo at the photo size by default; still=0 for the latest stream frame (fast, for
+    // clients that poll, like the web app's filters when the stream cannot be read).
+    FrameRef f;
     String saved, err;
+    if (param(r, "still") != "0") {
+      f = cameraCaptureStill(err);
+    } else {
+      cameraPoke();
+      f = param(r, "fresh") == "1" ? cameraWaitNewer(cameraLatest().seq(), 1500) : cameraLatest();
+      if (!f) f = cameraWaitNewer(0, 1500);
+    }
+    if (!f) { sendError(r, 503, err.length() ? err : String("no frame from the camera")); return; }
+    err = "";
     if (param(r, "save") == "1") {
       DeviceGuard g;
       photoSave(f, PB_DIR_PHOTOS, saved, err);
@@ -556,6 +581,7 @@ static void routes() {
     String err;
     DeviceGuard g;
     if (!storageRemove(r->url().substring(6).c_str(), err)) { sendError(r, err == "not found" ? 404 : 400, err); return; }
+    announce(r, "fs rm %s", r->url().substring(6).c_str());
     sendOk(r);
   });
 
@@ -572,12 +598,15 @@ static void routes() {
     {
       DeviceGuard g;
       if (action == "start") {
-        if (!recordStart(numOr(j, "seconds", 0), numOr(j, "fps", settings.recFps), PB_DIR_VIDEOS, err)) {
+        int secs = numOr(j, "seconds", 0), fps = numOr(j, "fps", settings.recFps);
+        if (!recordStart(secs, fps, PB_DIR_VIDEOS, err)) {
           sendError(r, 409, err);
           return;
         }
+        announce(r, "record start %d %d", secs, fps);
       } else if (action == "stop") {
         recordStop("stopped");
+        announce(r, "record stop");
       } else {
         sendError(r, 400, "action must be start or stop");
         return;
@@ -608,8 +637,10 @@ static void routes() {
         settings.tlCount = p.count;
         settings.tlDuration = p.durationS;
         settingsSaveSoon();
+        announce(r, "timelapse start %lu %lu %lu", (unsigned long)p.intervalMs, (unsigned long)p.count, (unsigned long)p.durationS);
       } else if (action == "stop") {
         timelapseStop("stopped");
+        announce(r, "timelapse stop");
       } else {
         sendError(r, 400, "action must be start or stop");
         return;
@@ -653,6 +684,7 @@ static void routes() {
       motionApply();
       settingsSaveSoon();
     }
+    announce(r, "changed motion detection (motion status)");
     JsonWriter w;
     motionJson(w);
     sendOk(r, "motion", w.text());
@@ -673,14 +705,21 @@ static void routes() {
     DeviceGuard g;
     std::string ssid, pass;
     bool b;
-    if (j.getBool("forget", b) && b) netForget();
+    if (j.getBool("forget", b) && b) {
+      netForget();
+      announce(r, "wifi forget");
+    }
     if (j.getString("ssid", ssid)) {
       if (ssid.empty() || ssid.size() > 32) { sendError(r, 400, "ssid must be 1-32 characters"); return; }
       j.getString("password", pass);
       if (pass.size() > 63) { sendError(r, 400, "password must be at most 63 characters"); return; }
       netConnect(ssid.c_str(), pass.c_str());
+      announce(r, "wifi connect \"%s\"%s", ssid.c_str(), pass.empty() ? "" : " ********");
     }
-    if (j.getBool("ap", b)) netSetAp(b);
+    if (j.getBool("ap", b)) {
+      netSetAp(b);
+      announce(r, "wifi ap %s", b ? "on" : "off");
+    }
     JsonWriter w;
     netWifiJson(w, false);
     sendOk(r, "wifi", w.text());
@@ -708,6 +747,7 @@ static void routes() {
     }
     if (j.getBool("save", b) && b) settingsSave();
     else settingsSaveSoon();
+    announce(r, "changed settings (config show)");
     sendOk(r, "config", deviceConfigJson());
   });
   onJson("/api/time", HTTP_POST, [](AsyncWebServerRequest* r, JsonReader& j) {
@@ -722,6 +762,7 @@ static void routes() {
     std::string cmd;
     if (!j.getString("cmd", cmd) || cmd.size() > 250) { sendError(r, 400, "send {\"cmd\": \"<command line>\"} (up to 250 characters)"); return; }
     Session s{ORIGIN_WEB, trustedReq(r)};
+    announce(r, "%s", cmd.c_str());
     String out = cliRun(cmd.c_str(), s);
     JsonWriter w;
     w.beginObject().kv("ok", true).kv("cmd", cmd).kv("output", out.c_str()).endObject();
