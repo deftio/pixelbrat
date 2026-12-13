@@ -240,17 +240,20 @@ static void printWifiLine(Print& o) {
   if (netStaConnected())
     o.printf("  wifi     connected to \"%s\", %s (%d dBm)  http://%s.local/\n", settings.ssid.c_str(), netIp().c_str(),
              netRssi(), settings.name.c_str());
+  else if (settings.ssid.length() && netApOnly())
+    o.printf("  wifi     \"%s\" saved, not used: on its own network only, by request (wifi connect joins it again)\n", settings.ssid.c_str());
   else if (settings.ssid.length()) {
     o.printf("  wifi     %s \"%s\"%s%s\n", strcmp(netStateText(), "connecting") == 0 ? "connecting to" : "not connected to",
              settings.ssid.c_str(), *netLastError() ? ": " : "", netLastError());
-    o.println(netRetryPaused() ? "           retries paused while someone is on the access point; wifi connect tries now"
-                               : "           saved: tries again every 30 s; wifi connect tries now");
+    if (netRetryPaused()) o.println("           retries paused while someone is on the access point; wifi connect tries now");
+    else o.printf("           saved: tries again every %d s%s; wifi connect tries now\n", netRetrySeconds(),
+                  netApActive() ? " (less often while the access point is on)" : "");
   }
   else
     o.println("  wifi     no network saved (wifi connect, or Bluetooth setup)");
   if (netApActive())
     o.printf("  ap       \"%s\" at http://%s/ (%d connected)%s\n", netApSsid().c_str(), netApIp().c_str(),
-             (int)WiFi.softAPgetStationNum(), netApForced() ? ", on by request" : "");
+             (int)WiFi.softAPgetStationNum(), netApOnly() ? ", its only network" : netApForced() ? ", on by request" : "");
 }
 
 static void printBleLine(Print& o) {
@@ -711,7 +714,13 @@ static void cmdWifi(XelpArduino& c, int argc, const char** argv) {
     printWifiLine(c);
     c.printf("  fallback access point %s\n", settings.apFallback ? "on (when no network is reachable)" : "off");
     // The access point password only ever appears on the USB console.
-    if (sessionOf(c).origin == ORIGIN_USB) c.printf("  ap password: %s\n", settings.apPass.c_str());
+    if (sessionOf(c).origin == ORIGIN_USB) {
+      String inUse = netApPasswordInUse();
+      c.printf("  ap password: %s\n", (inUse.length() ? inUse : settings.apPass).c_str());
+      if (inUse.length() && inUse != settings.apPass) c.printf("  (new password %s applies in a moment)\n", settings.apPass.c_str());
+    } else {
+      c.println("  ap password: shown on the USB console only; wifi ap password <8-63 chars> sets a new one");
+    }
     return;
   }
   if (is(sub, "scan")) {
@@ -732,9 +741,12 @@ static void cmdWifi(XelpArduino& c, int argc, const char** argv) {
     c.println("WiFi credentials erased");
   } else if (is(sub, "ap") && argc >= 4 && is(argv[2], "password")) {
     if (strlen(argv[3]) < 8 || strlen(argv[3]) > 63) { c.println("8-63 characters"); return; }
-    settings.apPass = argv[3];
-    settingsSaveSecrets();
-    c.println("saved; applies the next time the access point starts");
+    if (netSetApPassword(argv[3])) c.println("saved; the access point restarts with it now: anyone on it joins again with the new password");
+    else c.println("saved; the access point uses it when it starts (wifi ap on starts it now)");
+  } else if (is(sub, "ap") && argc >= 3 && is(argv[2], "only")) {
+    netUseApOnly();
+    if (settings.ssid.length()) c.printf("on its own network only; \"%s\" stays saved: wifi connect joins it again\n", settings.ssid.c_str());
+    else c.println("on its own network only");
   } else if (is(sub, "ap")) {
     bool on = true;
     if (argc >= 3 && !parseOnOff(argv[2], on)) { usage(c, "wifi"); return; }
@@ -928,7 +940,9 @@ static XELPRESULT unknownLine(XelpArduino& c, const char* line, int len) {
 static const char* kPrompt = "pixelbrat> ";
 
 static void setup(XelpArduino& c, const char* about, Stream& s, Session* sess) {
-  c.begin(about, s);
+  // xelp 0.4.5 refuses (XELP_E_LAYOUT, and the console stays silent) if xelp.c was built with other
+  // settings than this file: include/xelp_ovr.h must reach both, through -DXELP_CONFIG_OVERRIDE.
+  if (c.begin(about, s) == XELP_E_LAYOUT) deviceLog("console: xelp was built with other settings than src/cli.cpp (XELP_E_LAYOUT)");
   c.crlf(true);
   c.setPrompt(kPrompt);
   c.commands(kCommands);

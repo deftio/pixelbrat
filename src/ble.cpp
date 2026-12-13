@@ -55,7 +55,7 @@ static bool advertising = false;
 static volatile bool central = false;
 static uint32_t windowUntil = 0;
 static String pendingSsid, pendingPass;
-static volatile bool doConnect = false, doForget = false, doRetry = false, doScan = false, scanAsked = false;
+static volatile bool doConnect = false, doForget = false, doRetry = false, doApPass = false, doApOnly = false, doScan = false, scanAsked = false;
 static volatile bool statusDirty = false, refused = false;
 static bool lastWindow = false;
 static bool started = false;
@@ -105,6 +105,9 @@ static std::string statusJson(bool refusedNow, bool details = true) {
       .kv("ap", netApActive())
       .kv("rssi", netRssi());
   if (*netLastError()) w.kv("why", netLastError());
+  if (netApActive()) w.kv("ap_name", netApSsid().c_str());
+  if (netApOnly()) w.kv("ap_only", true);
+  else if (settings.ssid.length() && !netStaConnected()) w.kv("retry_s", netRetryPaused() ? 0 : netRetrySeconds());
   w.kv("camera", cameraOk() ? cameraSensorName() : "none");
   // What the camera is and what it is doing, for the Connect page: the board, the photo size
   // (photos over Bluetooth and /capture use it), the largest size the sensor offers, and the
@@ -172,6 +175,8 @@ class WriteCb : public BLECharacteristicCallbacks {
       if (v == "connect") doConnect = true;
       else if (v == "forget") doForget = true;
       else if (v == "retry") doRetry = true;
+      else if (v == "ap password") doApPass = true;
+      else if (v == "ap only") doApOnly = true;   // its own network only; retry (or connect) leaves it   // the password characteristic holds it
       else if (v == "scan") doScan = true;
       else if (v == "restart") doRestart = true;
       else if (v == "always on") doAlways = 1;
@@ -474,6 +479,22 @@ void bleLoop() {
   if (doRetry) {
     doRetry = false;
     if (netRetry()) cliAnnounce(ORIGIN_BLE, "bluetooth: wifi connect");
+  }
+  if (doApOnly) {
+    doApOnly = false;
+    cliAnnounce(ORIGIN_BLE, "bluetooth: wifi ap only");
+    netUseApOnly();
+  }
+  if (doApPass) {
+    doApPass = false;
+    portENTER_CRITICAL(&pendMux);
+    String pass = pendingPass;
+    pendingPass = "";
+    portEXIT_CRITICAL(&pendMux);
+    if (pass.length() >= 8 && pass.length() <= 63) {
+      cliAnnounce(ORIGIN_BLE, "bluetooth: wifi ap password ********");
+      netSetApPassword(pass);
+    }
   }
   if (doRestart) {
     doRestart = false;

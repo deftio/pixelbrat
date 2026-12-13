@@ -30,8 +30,9 @@ def root():
 
 
 ROOT = root()
-PAGES = ["docs/index.html", "docs/demo.html", "docs/setup.html", "docs/reference.html", "docs/docs.html",
-         "docs/404.html"]
+# Every page of the website, so a new page cannot be left out.
+PAGES = sorted("docs/" + f for f in os.listdir(os.path.join(ROOT, "docs"))
+               if f.endswith(".html"))
 # (file, [patterns]); each pattern has two groups around the version: before and after.
 TARGETS = [(p, [r'(class="pb_ver">v)%s(<)' % V, r"(Pixelbrat v)%s( ·)" % V, r'("version": ")%s(")' % V])
            for p in PAGES] + [
@@ -40,6 +41,7 @@ TARGETS = [(p, [r'(class="pb_ver">v)%s(<)' % V, r"(Pixelbrat v)%s( ·)" % V, r'(
     ("docs/js/app.js", [r"(var VERSION = ')%s(')" % V]),
     ("docs/llms.txt", [r"(- Version )%s(,)" % V]),
     (".github/ISSUE_TEMPLATE/bug_report.yml", [r'(e\.g\. "Pixelbrat )%s( )' % V]),
+    ("docs/firmware/manifest.json", [r'("version": ")%s(")' % V]),
 ]
 
 

@@ -23,9 +23,14 @@ void netConnect(const String& ssid, const String& pass);   // saves and connects
 void netForget();
 bool netRetry();         // try the saved network again now; false when none is saved
 bool netRetryPaused();   // not on the saved network, and not retrying while someone uses the access point
+int netRetrySeconds();   // how often the saved network is tried: less often while the access point is on
+bool netSetApPassword(const String& pass);   // saves it; restarts the access point with it if on (true then)
+String netApPasswordInUse();     // what the running access point uses, "" when off (USB console only)
 void netPowerSave(bool on);     // WiFi modem sleep: needed while Bluetooth runs, slower replies
 void netSetAp(bool on);         // force the access point on, or back to automatic
 bool netApForced();
+void netUseApOnly();            // its own network only; the saved network stays saved (wifi connect leaves this)
+bool netApOnly();
 void netSettingsChanged();      // CORS etc.
 void netWifiJson(pb::JsonWriter& w, bool withScan);
 bool netScanStart();            // async; results in netWifiJson

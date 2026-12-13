@@ -35,11 +35,12 @@
 
 <header class="ps_topnav">
   <nav class="ps_topnav_in" aria-label="Main">
-    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.0</span></a>
+    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.1</span></a>
     <div class="ps_tabs">
       <a href="./" class="ps_tab">Home</a>
       <a href="demo.html" class="ps_tab">Demo</a>
       <a href="setup.html" class="ps_tab ps_active" aria-current="page">Connect</a>
+      <a href="flash.html" class="ps_tab">Flash</a>
       <a href="reference.html" class="ps_tab">Reference</a>
       <a href="docs.html" class="ps_tab">Docs</a>
     </div>
@@ -101,8 +102,13 @@
         <div class="ps_actions">
           <button id="su-save" type="button" class="ps_btn ps_btn_primary">Save and connect</button>
           <button id="su-retry" type="button" class="ps_btn ps_btn_dark" hidden>Try saved WiFi again</button>
+          <button id="su-aponly" type="button" class="ps_btn ps_btn_dark" disabled>Use its own network only</button>
           <button id="su-forget" type="button" class="ps_btn ps_btn_dark">Forget saved WiFi</button>
         </div>
+        <h3>Its own network (access point)</h3>
+        <p class="ps_small ps_muted">The camera's own network is named after it (<code>pixelbrat-xxxxxx</code>). Its password was made up when the camera first started: <code>wifi status</code> on the USB console shows it. Or set one here that you will remember; it applies at once, and anyone on it joins again with the new one.</p>
+        <label class="ps_field" for="su-appass"><span>New access point password (8 to 63 characters)</span><input id="su-appass" type="password" class="ps_input" autocomplete="new-password" spellcheck="false" minlength="8" maxlength="63"></label>
+        <div class="ps_actions"><button id="su-apset" type="button" class="ps_btn ps_btn_dark">Set access point password</button></div>
         <p id="su-window" class="ps_small ps_muted"></p>
         <p class="ps_small ps_muted">The camera takes WiFi changes over Bluetooth only while its setup window is open: when it has no WiFi or cannot reach it, for 5 minutes after it starts, and for 5 minutes after you hold BOOT for 3 seconds. The password is write-only: it can never be read back.</p>
       </div>
@@ -143,7 +149,20 @@ wifi status</pre>
       <p>The camera is on one of two networks, sometimes both:</p>
       <ul>
         <li><b>Your WiFi (it joins it).</b> The network and password you give it are saved. It joins at every start, and while the network is out of reach it tries again every 30 seconds with the saved password. Open <code>http://pixelbrat.local/</code> or the address it reports. To try at once: <b>Try saved WiFi again</b> above, <code>wifi connect</code> with nothing after it, or the same button in the app's Settings.</li>
-        <li><b>Its own network (it serves it).</b> With no WiFi saved, or when the saved one has been out of reach for 20 seconds, the camera starts an access point named <code>pixelbrat-xxxxxx</code> (its name). Its password is made up on first boot and shown by <code>wifi status</code> on the USB console. Join it and open <code>http://192.168.4.1/</code>; Settings → WiFi then works without a password. While someone is on it, the camera stops retrying your WiFi, since each try would drop them. It closes it once it is back on your WiFi with nobody connected; <code>wifi ap on</code> keeps it on.</li>
+        <li><b>Its own network (it serves it).</b> With no WiFi saved, or when the saved one has been out of reach for 20 seconds, the camera starts an access point named <code>pixelbrat-xxxxxx</code> (its name). Its password is made up on first boot and shown by <code>wifi status</code> on the USB console; set your own with <b>Set access point password</b> above, in the app's Settings, or with <code>wifi ap password &lt;8-63 chars&gt;</code>, and it applies at once. Join it and open <code>http://192.168.4.1/</code>; Settings → WiFi then works without a password. While its own network is on, the camera tries your WiFi only every 2 minutes, and not at all while someone is on it, since each try disturbs them. It closes it once it is back on your WiFi with nobody connected; <code>wifi ap on</code> keeps it on.</li>
+      </ul>
+      <h3>Switch between them without erasing anything</h3>
+      <ul>
+        <li><b>Its own network only:</b> <b>Use its own network only</b> above, <b>Its own network only</b> in the app's Settings → WiFi, or <code>wifi ap only</code>. The saved network stays saved and is not tried, after restarts too.</li>
+        <li><b>Back to your WiFi:</b> <b>Join "…" again</b> above, <b>Join "…"</b> in Settings → WiFi, or <code>wifi connect</code> with nothing after it.</li>
+        <li><b>Both at once:</b> <code>wifi ap on</code> keeps its own network on beside your WiFi; <code>wifi ap off</code> goes back to automatic.</li>
+        <li><b>Another WiFi:</b> joining a different network makes it the saved one in place of the old.</li>
+      </ul>
+      <h3>The phone says the access point's password is wrong</h3>
+      <ul>
+        <li>Check the password at the USB console with <code>wifi status</code> (the line <code>ap password</code>), or set a new one above while connected over Bluetooth.</li>
+        <li>If a WiFi network is saved but out of reach, the camera still looks for it now and then (every 2 minutes while its own network is on). A phone joining at that moment can fail and blame the password: try again, or forget the saved network (<b>Forget saved WiFi</b>, <code>wifi forget</code>) while you use the camera's own.</li>
+        <li>Forget the camera's network on the phone and join again, so it does not reuse an old password.</li>
       </ul>
       <h3>Then</h3>
       <p>Open <code>http://pixelbrat.local/</code> (or the address it reports) on the same network. To keep others on your network out, set a password at the USB console: <code>auth set &lt;password&gt;</code>.</p>
@@ -153,9 +172,9 @@ wifi status</pre>
 
 <footer class="ps_footer">
   <div class="ps_footer_in">
-    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.0 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
+    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.1 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
     <nav class="ps_footer_links" aria-label="Footer">
-      <a href="./">Home</a><a href="demo.html">Demo</a><a href="setup.html">Connect</a><a href="reference.html">Reference</a><a href="docs.html">Docs</a><a href="https://github.com/deftio/pixelbrat">GitHub</a><a href="llms.txt">llms.txt</a>
+      <a href="./">Home</a><a href="demo.html">Demo</a><a href="setup.html">Connect</a><a href="flash.html">Flash</a><a href="reference.html">Reference</a><a href="docs.html">Docs</a><a href="https://github.com/deftio/pixelbrat">GitHub</a><a href="llms.txt">llms.txt</a>
     </nav>
   </div>
 </footer>

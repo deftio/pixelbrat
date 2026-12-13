@@ -34,7 +34,7 @@ const Route ROUTES[] = {
      "\"action\": \"event\" | \"photo\" | \"clip\", \"clip_s\": 10, \"roi\": [x, y, w, h] | null}"},
     {"GET", "/api/wifi", "WiFi status (the saved network, the access point) and the last scan", "query: scan=1 starts a new scan"},
     {"POST", "/api/wifi", "join a network or change the access point (needs trust)",
-     "JSON: {\"ssid\": \"...\", \"password\": \"...\"} | {\"retry\": true} (the saved network, now) | {\"ap\": true | false} | {\"forget\": true}"},
+     "JSON: {\"ssid\": \"...\", \"password\": \"...\"} | {\"retry\": true} (the saved network, now) | {\"ap\": true | false} | {\"ap_only\": true} (its own network only, the saved one kept; false or retry joins it again) | {\"ap_password\": \"8-63 chars\"} (applies at once) | {\"forget\": true}"},
     {"GET", "/api/config", "device configuration (never secrets)", ""},
     {"POST", "/api/config", "update configuration",
      "JSON: {\"name\": \"...\", \"ap_fallback\": true, \"cors\": false, \"ntp\": false, \"save\": true}"},

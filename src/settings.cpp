@@ -59,6 +59,7 @@ void settingsLoad() {
   settings.pass = str("pass", "");
   settings.apPass = str("appass", "");
   settings.apFallback = prefs.getBool("apfb", true);
+  settings.apOnly = prefs.getBool("aponly", false);
   settings.authPass = str("auth", "");
   settings.board = str("board", "");
   settings.cors = prefs.getBool("cors", false);
@@ -103,6 +104,7 @@ void settingsSave() {
   saveAt = 0;
   prefs.begin(NS, false);
   prefs.putBool("apfb", settings.apFallback);
+  prefs.putBool("aponly", settings.apOnly);
   prefs.putBool("cors", settings.cors);
   prefs.putBool("ntp", settings.ntp);
   prefs.putBool("bleon", settings.bleAlways);
@@ -150,11 +152,13 @@ void settingsSaveSecrets() {
 }
 
 void settingsClearWifi() {
+  settings.apOnly = false;
   settings.ssid = "";
   settings.pass = "";
   prefs.begin(NS, false);
   prefs.remove("ssid");
   prefs.remove("pass");
+  prefs.putBool("aponly", false);
   prefs.end();
 }
 
@@ -167,6 +171,7 @@ void settingsResetDefaults(bool all) {
     settings.authPass = "";
     settings.board = "";
     settings.apFallback = true;
+    settings.apOnly = false;
     settings.apPass = randomPassword();
     settingsSaveSecrets();
   }

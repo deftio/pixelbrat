@@ -42,6 +42,8 @@ def versions():
         raise SystemExit("deps_snapshot: vendored bitwrench copies disagree: %r" % bw)
     bwv = next(iter(bw.values()))
     qd = grab("docs/vendor/quikdown.umd.min.js", r"@version (\d+\.\d+\.\d+)")
+    et = grab("docs/vendor/esptool-js-0.7.1/package.json", r'"version": "([^"]+)"')
+    pk = grab("docs/flash.html", r"vendor/pako-([\d.]+)/")
 
     ini = read("platformio.ini")
     pio = dict(re.findall(r"^\s+([\w-]+/[\w-]+)@([\d.]+)\s*$", ini, re.M))
@@ -54,6 +56,8 @@ def versions():
     out = {
         "bitwrench": (bwv, "pkg:npm/bitwrench@%s" % bwv, "vendored"),
         "quikdown": (qd, "pkg:npm/quikdown@%s" % qd, "vendored"),
+        "esptool-js": (et, "pkg:npm/esptool-js@%s" % et, "vendored"),
+        "pako": (pk, "pkg:npm/pako@%s" % pk, "vendored"),
         "platform-espressif32": (platform, "pkg:github/platformio/platform-espressif32@v%s" % platform, "platformio.ini"),
     }
     for name, repo in github.items():

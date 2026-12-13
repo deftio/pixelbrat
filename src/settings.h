@@ -15,6 +15,7 @@ struct Settings {
   String ssid, pass;      // station WiFi
   String apPass;          // access point WPA2 password (generated on first boot)
   bool apFallback = true; // start the access point when station WiFi is not available
+  bool apOnly = false;    // use only its own network: the saved one stays saved but is not tried
   String authPass;        // web password; empty = no password
   String board;           // board profile name; empty = the build's default
   bool cors = false;      // send Access-Control-Allow-Origin: * (for other web apps, e.g. Metrobrat)

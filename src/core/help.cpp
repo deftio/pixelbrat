@@ -100,15 +100,20 @@ const HelpEntry HELP[] = {
      "(see help auth).", "fs format yes"},
 
     {"wifi", "WiFi: status, scan, connect (or try the saved one again), forget, access point", "wifi status\nwifi scan\nwifi connect <ssid> [password]\nwifi connect\nwifi forget\n"
-     "wifi ap [on | off]\nwifi ap password <8-63 chars>\nwifi fallback on | off",
+     "wifi ap [on | off]\nwifi ap only\nwifi ap password <8-63 chars>\nwifi fallback on | off",
      "Quote names with spaces: wifi connect \"My Network\" \"my password\". The network and password are\n"
      "saved: the camera joins it at every start and tries again every 30 s while it is out of reach\n"
-     "(not while someone is on its access point: that would drop them). wifi connect on its own tries\n"
-     "the saved network now. With fallback on (default) the camera also serves its own network, the\n"
-     "access point, when none is saved or the saved one cannot be reached for 20 s; it closes it once\n"
-     "it is back on its WiFi with nobody connected.\n"
+     "(every 2 minutes while its access point is on, and not at all while someone is on it: each try\n"
+     "disturbs them). wifi connect on its own tries the saved network now. With fallback on (default)\n"
+     "the camera also serves its own network, the access point, when none is saved or the saved one\n"
+     "cannot be reached for 20 s; it closes it once it is back on its WiFi with nobody connected.\n"
+     "The access point's password is made up at first start; wifi status on USB shows it, and\n"
+     "wifi ap password sets a new one, which applies at once (anyone on it joins again).\n"
+     "wifi ap on keeps the access point on beside your WiFi; wifi ap only uses the access point alone\n"
+     "and keeps the saved network without trying it (across restarts too), and wifi connect goes\n"
+     "back to the saved network; wifi ap off returns to automatic. Nothing is erased either way.\n"
      "Changing WiFi needs trust (see help auth).",
-     "wifi connect \"My Network\" \"secret\"\nwifi ap on"},
+     "wifi connect \"My Network\" \"secret\"\nwifi ap only\nwifi connect"},
     {"ble", "Bluetooth: status, the WiFi setup window, always on", "ble status\nble open | close\nble always on | off",
      "Bluetooth carries WiFi setup, photos and a console, under the device name (see name).\n"
      "It slows WiFi while it is on (the radio has to share), so by default it starts only when needed:\n"

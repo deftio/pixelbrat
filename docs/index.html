@@ -26,7 +26,7 @@
 <meta name="twitter:description" content="Open-source firmware for ESP32-S3 camera boards (XIAO ESP32S3 Sense, ESP32-S3-EYE, Freenove): live MJPEG stream, capture, SD recording, timelapse, motion trigger and browser filters, with WiFi setup over Bluetooth.">
 <meta name="twitter:image" content="https://deftio.github.io/pixelbrat/img/og.png">
 <script type="application/ld+json">
-{"@context": "https://schema.org", "@type": "SoftwareSourceCode", "name": "Pixelbrat", "version": "0.1.0",
+{"@context": "https://schema.org", "@type": "SoftwareSourceCode", "name": "Pixelbrat", "version": "0.1.1",
  "description": "Open-source firmware that turns an ESP32-S3 camera board into a headless network camera with a web app, an HTTP API and a console over USB, Bluetooth and WiFi.",
  "codeRepository": "https://github.com/deftio/pixelbrat", "programmingLanguage": ["C++", "JavaScript"],
  "license": "https://opensource.org/licenses/BSD-2-Clause", "runtimePlatform": "ESP32-S3 (Arduino)",
@@ -41,11 +41,12 @@
 
 <header class="ps_topnav">
   <nav class="ps_topnav_in" aria-label="Main">
-    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.0</span></a>
+    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.1</span></a>
     <div class="ps_tabs">
       <a href="./" class="ps_tab ps_active" aria-current="page">Home</a>
       <a href="demo.html" class="ps_tab">Demo</a>
       <a href="setup.html" class="ps_tab">Connect</a>
+      <a href="flash.html" class="ps_tab">Flash</a>
       <a href="reference.html" class="ps_tab">Reference</a>
       <a href="docs.html" class="ps_tab">Docs</a>
     </div>
@@ -60,7 +61,7 @@
 <section class="ps_hero" aria-labelledby="hero-h">
   <div class="ps_hero_in">
     <div>
-      <div class="ps_hero_brand"><img src="img/logo.svg" width="56" height="56" alt=""><b>Pixelbrat</b><span class="pb_ver">v0.1.0</span></div>
+      <div class="ps_hero_brand"><img src="img/logo.svg" width="56" height="56" alt=""><b>Pixelbrat</b><span class="pb_ver">v0.1.1</span></div>
       <h1 id="hero-h">Open-source firmware for ESP32-S3 camera boards</h1>
       <p>Flash it on a Seeed Studio XIAO ESP32S3 Sense, an ESP32-S3-EYE, a Freenove ESP32-S3 CAM or a similar board. Then watch, capture, record, timelapse and filter in any browser, or drive it from a script over HTTP, USB or Bluetooth. No cloud and no app to install.</p>
       <ul class="ps_pills" aria-label="At a glance">
@@ -111,7 +112,13 @@
         <div class="ps_feature"><h3><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6-6-6M12 19h8"/></svg>A console everywhere</h3>
           <p>One command set on USB serial, Bluetooth and the web, with help for every command, its arguments, ranges and an example. Each console shows what the others changed.</p></div>
         <div class="ps_feature"><h3><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg>Bluetooth, no network needed</h3>
-          <p>From this site's <a href="setup.html">Connect page</a>: set its WiFi, see which camera it is and how fast it runs, take full-size photos (1600×1200 in about 2 seconds) and use the console. Or set WiFi from the USB console or the camera's own access point. Found as <code>pixelbrat.local</code>.</p></div>
+          <p>From this site's <a href="setup.html">Connect page</a>: set its WiFi, see which camera it is and how fast it runs, take full-size photos (1600×1200 in about 2 seconds) and use the console, with no WiFi at all. Bluetooth starts when it is needed and steps aside so WiFi keeps its speed.</p></div>
+        <div class="ps_feature"><h3><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a15 15 0 0 1 20 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/></svg>Your WiFi, or its own</h3>
+          <p>Joins your network and finds it again after a dropout, found as <code>pixelbrat.local</code>. Away from it, the camera serves its own network at <code>http://192.168.4.1/</code>. Switch between the two from Settings, the Connect page or the console, without erasing anything.</p></div>
+        <div class="ps_feature"><h3><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Flash from the browser</h3>
+          <p>The <a href="flash.html">Flash page</a> installs or updates the firmware over USB from Chrome or Edge: no tools, and the camera keeps its settings. Or build and flash with PlatformIO.</p></div>
+        <div class="ps_feature"><h3><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>Reports what it really has</h3>
+          <p>The sensor it found, the resolutions and controls that sensor supports, the measured frame rate, why WiFi failed: all from the hardware at run time, never guessed from the board name.</p></div>
         <div class="ps_feature"><h3><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/></svg>Yours, on your network</h3>
           <p>No cloud, no accounts, no telemetry. Optional password for the page, the API and the stream; cross-site writes refused by default.</p></div>
       </div>
@@ -141,7 +148,8 @@
         <li><b>Install <a href="https://platformio.org/install/cli">PlatformIO</a></b>, then flash:
           <pre>git clone https://github.com/deftio/pixelbrat
 cd pixelbrat
-pio run -e xiao-esp32s3-sense -t upload    # or esp32s3-eye, freenove-esp32s3-cam</pre></li>
+pio run -e xiao-esp32s3-sense -t upload    # or esp32s3-eye, freenove-esp32s3-cam</pre>
+          Or from this site, with no tools: the <a href="flash.html">Flash page</a> (Chrome or Edge on a computer, over USB) writes a release image and keeps the camera's settings.</li>
         <li><b>Put it on WiFi</b>: open <a href="setup.html">Connect</a> in Chrome or Edge and connect over Bluetooth, or type <code>wifi connect "MyNetwork" "password"</code> at the USB console (<code>pio device monitor</code>), or join its access point (<code>pixelbrat-xxxxxx</code>; <code>wifi status</code> on USB shows the password).</li>
         <li><b>Open <code>http://pixelbrat.local/</code></b> (or its address) in any browser on the same network.</li>
       </ol>
@@ -226,7 +234,9 @@ python3 tools/pixelbrat.py pixelbrat.local snap shot.jpg</pre>
       <details class="ps_faq"><summary>How fast is it?</summary><p>It depends on the resolution, the JPEG quality, the light (dark scenes need longer exposures) and the WiFi. As a rough guide, an OV2640 manages around 20 fps or more at VGA and a few fps at UXGA; a XIAO with an OV3660 measured 13.6 fps at HD with a 15 fps cap. Pixelbrat measures and shows the real rate rather than promising one: see Diagnostics in the app.</p></details>
       <details class="ps_faq"><summary>Do I need an SD card?</summary><p>No. Live view, photos, the filters and browser recording and timelapse work without one. Recording, timelapse and motion photos on the camera itself need a card.</p></details>
       <details class="ps_faq"><summary>Does it work without WiFi?</summary><p>Yes, over Bluetooth: the <a href="setup.html">Connect page</a> takes photos and runs the console with no network at all, which helps where the 2.4 GHz WiFi is weak or crowded. With no WiFi saved, or its WiFi out of reach, the camera also serves its own network at <code>http://192.168.4.1/</code>.</p></details>
-      <details class="ps_faq"><summary>Which browsers work?</summary><p>The camera's page works in any current browser. Bluetooth setup needs Web Bluetooth: Chrome or Edge on desktop and Android (Bluefy on iOS). Otherwise use the USB console or the camera's access point.</p></details>
+      <details class="ps_faq"><summary>Which browsers work?</summary><p>The camera's page works in any current browser. Bluetooth setup needs Web Bluetooth: Chrome or Edge on desktop and Android (Bluefy on iOS). The Flash page needs Web Serial: Chrome or Edge on a computer. Otherwise use the USB console or the camera's access point.</p></details>
+      <details class="ps_faq"><summary>How do I join the camera's own network?</summary><p>When it has no WiFi, or cannot reach it, the camera serves its own network named after it (<code>pixelbrat-xxxxxx</code>). Join it and open <code>http://192.168.4.1/</code>. The password is made up at first start: <code>wifi status</code> on the USB console shows it, or set your own on the <a href="setup.html">Connect page</a>. <code>wifi ap only</code> (or Settings → WiFi) keeps the camera on its own network even when your WiFi is around.</p></details>
+      <details class="ps_faq"><summary>Can I install it without PlatformIO?</summary><p>Yes: the <a href="flash.html">Flash page</a> writes a release image over USB from Chrome or Edge on a computer, and keeps the camera's settings unless you ask for a clean install.</p></details>
       <details class="ps_faq"><summary>Is it secure?</summary><p>It is a device for your own network. Set a password (<code>auth set</code> on the USB console) and the page, API and stream ask for it; requests from other web sites cannot change anything; WiFi changes need the USB console, the Bluetooth setup window, a password, or the camera's own access point. It speaks plain HTTP, so do not expose it to the internet. See <a href="https://github.com/deftio/pixelbrat/blob/main/SECURITY.md">SECURITY.md</a>.</p></details>
       <details class="ps_faq"><summary>Can I add my board?</summary><p>Most ESP32-S3 camera boards differ only in pins. Add an entry to <code>src/core/boards.cpp</code> and a build environment to <code>platformio.ini</code>; the tests check the pins do not clash. Pull requests welcome.</p></details>
       <details class="ps_faq"><summary>How does it relate to Firebrat?</summary><p><a href="https://deftio.github.io/firebrat/">Firebrat</a> is its sibling, a thermal camera built the same way: ESP32-S3 firmware, a xelp console on every transport, and a bitwrench web app the device serves itself.</p></details>
@@ -237,9 +247,9 @@ python3 tools/pixelbrat.py pixelbrat.local snap shot.jpg</pre>
 
 <footer class="ps_footer">
   <div class="ps_footer_in">
-    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.0 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
+    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.1 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
     <nav class="ps_footer_links" aria-label="Footer">
-      <a href="./">Home</a><a href="demo.html">Demo</a><a href="setup.html">Connect</a><a href="reference.html">Reference</a><a href="docs.html">Docs</a><a href="https://github.com/deftio/pixelbrat">GitHub</a><a href="llms.txt">llms.txt</a>
+      <a href="./">Home</a><a href="demo.html">Demo</a><a href="setup.html">Connect</a><a href="flash.html">Flash</a><a href="reference.html">Reference</a><a href="docs.html">Docs</a><a href="https://github.com/deftio/pixelbrat">GitHub</a><a href="llms.txt">llms.txt</a>
     </nav>
   </div>
 </footer>

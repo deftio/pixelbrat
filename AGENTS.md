@@ -48,6 +48,7 @@ with a test that fails without it. CI runs `make test` only; run `make build` yo
 | `docs/js/app.js` | **The web app**, one file for the camera and the demo. Transports: `deviceTransport` (fetch, EventSource, WebSocket) and `simTransport` (`docs/js/sim.js`). It uses only the public API |
 | `docs/js/filters.js` | The browser filters (UMD; `require`-able in Node for tests) |
 | `docs/js/term.js` | The console view for the web app's Terminal and the Connect page: whole rows, terminal scrolling, `ESC[2K` and `# ` notes. Embedded in the firmware with app.js |
+| `docs/flash.html`, `docs/js/flash.js` | The Flash page: esptool-js over Web Serial. A full image is written as `pio run -t upload` writes it (bootloader, partitions, blank otadata, app), skipping NVS (0x9000) unless a clean install is asked for. `docs/firmware/manifest.json` lists images published with the site (none yet) |
 | `docs/js/sim.js` | The simulated camera: the HTTP API, events and console, in the browser |
 | `docs/js/device-data.js`, `docs/reference.html` (between the GENERATED markers) | **Generated** by `tools/export_device_data.py` from `src/core/*.cpp`. Never edit by hand; `make data` |
 | `docs/` | The website, no build step: `index`, `demo`, `setup`, `reference`, `docs` (renders README.md with quikdown), `404`; `site.js` (theme, styles as `bw.css` data); `js/`; `img/`; `vendor/` |
@@ -56,6 +57,7 @@ with a test that fails without it. CI runs `make test` only; run `make build` yo
 | `test/test_core/` | Native C++ unit tests (`pio test -e native`) |
 | `tests/js/`, `tests/py/`, `tests/hw/` | node:test suites, Python tests, hardware smoke test (skips without `PIXELBRAT_HOST`) |
 | `lib/bitwrench/` | Vendored bitwrench embedded bundle (gzipped bitwrench.js served at `/bitwrench.js`) |
+| `tools/size_report.py` | Where the firmware's bytes go, by feature, from the linker map (`make size`); the README's "Firmware size" table comes from it |
 | `tools/notices.py`, `THIRD_PARTY_NOTICES.md` | Every bundled component and its licence; `make release-images` attaches the full texts |
 | `tools/deps_snapshot.py` | Dependencies for GitHub's dependency graph (CI job `deps`) |
 

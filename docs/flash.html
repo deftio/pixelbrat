@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en" class="bw_theme_alt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flash Pixelbrat onto an ESP32-S3 camera board from the browser</title>
+<meta name="description" content="Install or update the Pixelbrat firmware on an ESP32-S3 camera board from Chrome or Edge over USB (Web Serial), keeping its settings. No tools to install.">
+<link rel="canonical" href="https://deftio.github.io/pixelbrat/flash.html">
+<meta name="robots" content="index,follow">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0a0e1a">
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Pixelbrat">
+<meta property="og:title" content="Flash Pixelbrat onto a camera board">
+<meta property="og:description" content="Install or update the Pixelbrat firmware on an ESP32-S3 camera board from Chrome or Edge over USB (Web Serial), keeping its settings. No tools to install.">
+<meta property="og:url" content="https://deftio.github.io/pixelbrat/flash.html">
+<meta property="og:image" content="https://deftio.github.io/pixelbrat/img/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Pixelbrat logo next to its web app showing a live camera picture">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Flash Pixelbrat onto a camera board">
+<meta name="twitter:description" content="Install or update the Pixelbrat firmware on an ESP32-S3 camera board from Chrome or Edge over USB (Web Serial), keeping its settings. No tools to install.">
+<meta name="twitter:image" content="https://deftio.github.io/pixelbrat/img/og.png">
+<script src="vendor/bitwrench.umd.min.js"></script>
+<script src="site.js"></script>
+<script type="importmap">{ "imports": { "pako": "./vendor/pako-2.1.0/pako.esm.mjs", "atob-lite": "./js/atob-lite.js" } }</script>
+<script type="module" src="js/flash.js"></script>
+</head>
+<body>
+
+<header class="ps_topnav">
+  <nav class="ps_topnav_in" aria-label="Main">
+    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.1</span></a>
+    <div class="ps_tabs">
+      <a href="./" class="ps_tab">Home</a>
+      <a href="demo.html" class="ps_tab">Demo</a>
+      <a href="setup.html" class="ps_tab">Connect</a>
+      <a href="flash.html" class="ps_tab ps_active" aria-current="page">Flash</a>
+      <a href="reference.html" class="ps_tab">Reference</a>
+      <a href="docs.html" class="ps_tab">Docs</a>
+    </div>
+    <div class="ps_topnav_right">
+      <a id="ps-conn" class="ps_conn" href="setup.html" title="Connect to a camera over Bluetooth or WiFi"><span class="ps_dot ps_dot_off" aria-hidden="true"></span><span class="ps_conn_t">Not connected</span></a>
+      <a href="https://github.com/deftio/pixelbrat" class="ps_icon_btn" title="Source on GitHub" aria-label="Source on GitHub"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></svg></a>
+      <button type="button" class="ps_icon_btn ps_theme" title="Light or dark" aria-label="Switch light or dark theme"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+    </div>
+  </nav>
+</header>
+
+<div class="ps_pagehead"><div class="ps_pagehead_in">
+  <h1>Flash</h1>
+  <p>Install Pixelbrat on an ESP32-S3 camera board, or update it, straight from this page over USB. Chrome or Edge on a desktop or laptop; nothing to install. Your camera's settings (WiFi, name, passwords) are kept unless you choose otherwise.</p>
+</div></div>
+
+<main class="ps_main">
+  <div id="fl-unsupported" class="ps_note" hidden>This browser has no Web Serial, which flashing needs. Use Chrome or Edge on a desktop or laptop (not on phones, Safari or Firefox), or flash with PlatformIO: <code>pio run -e xiao-esp32s3-sense -t upload</code>.</div>
+
+  <div class="ps_grid2">
+    <section class="ps_card" aria-labelledby="fl-img-h">
+      <div class="ps_card_head"><h2 id="fl-img-h">1. The firmware</h2></div>
+      <div class="ps_card_body">
+        <div id="fl-published"></div>
+        <label class="ps_field" for="fl-file"><span>A firmware file: <code>pixelbrat-v&lt;version&gt;-&lt;board&gt;-full.bin</code> from a <a href="https://github.com/deftio/pixelbrat/releases">release</a> (or <code>make release-images</code>), or an app image (<code>-upgrade.bin</code>, or <code>.pio/build/&lt;board&gt;/firmware.bin</code> from your own build)</span>
+          <input id="fl-file" type="file" accept=".bin,application/octet-stream" class="ps_input"></label>
+        <div id="fl-info" class="ps_status" role="status"></div>
+        <p class="ps_small ps_muted">Pick the image for your board: <code>xiao-esp32s3-sense</code> (Seeed XIAO ESP32S3 Sense), <code>esp32s3-eye</code> (Espressif ESP32-S3-EYE) or <code>freenove-esp32s3-cam</code> (Freenove ESP32-S3 WROOM CAM). Compare the SHA-256 above with the release's <code>SHA256SUMS.txt</code>.</p>
+      </div>
+    </section>
+
+    <section class="ps_card" aria-labelledby="fl-go-h">
+      <div class="ps_card_head"><h2 id="fl-go-h">2. Flash it</h2></div>
+      <div class="ps_card_body">
+        <label class="ps_check"><input id="fl-keep" type="checkbox" checked> Keep the camera's settings (WiFi, name, passwords, camera settings)</label>
+        <p class="ps_small ps_muted">Untick for a clean install: the whole flash is erased first, and the camera starts as new (its own network with a new password, Bluetooth setup open).</p>
+        <div class="ps_actions">
+          <button id="fl-go" type="button" class="ps_btn ps_btn_primary" disabled>Connect and flash</button>
+          <button id="fl-stop" type="button" class="ps_btn ps_btn_dark" hidden>Disconnect</button>
+        </div>
+        <div class="ps_progress" aria-hidden="true"><div id="fl-bar" class="ps_progress_bar" style="width:0%"></div></div>
+        <div id="fl-msg" class="ps_status" role="status"></div>
+        <pre id="fl-log" class="ps_console fl_log" aria-label="Flasher log"></pre>
+      </div>
+    </section>
+  </div>
+
+  <section class="ps_card" aria-labelledby="fl-help-h">
+    <div class="ps_card_head"><h2 id="fl-help-h">If it does not connect</h2></div>
+    <div class="ps_card_body">
+      <ul>
+        <li><b>Close anything else using the port</b>: <code>pio device monitor</code>, the Arduino serial monitor, another tab. Only one program can hold it.</li>
+        <li><b>Use a data cable</b>, plugged straight into the board's USB-C port (on the ESP32-S3-EYE and Freenove, the one marked USB or OTG, not UART, unless that one is all you have).</li>
+        <li><b>Put the board in download mode by hand</b>: hold BOOT, press and release RESET (or plug in the cable), then let go of BOOT, and try again. A board running other firmware, or one that crashes at start, often needs this the first time. After flashing, press RESET (or unplug and plug in) to start Pixelbrat.</li>
+        <li><b>In the port list</b>, the board shows as <i>USB JTAG/serial debug unit</i> (ESP32-S3's own USB), or as a CH340/CP210x serial port on boards with a separate chip.</li>
+        <li><b>Linux:</b> your user needs access to serial ports (the <code>dialout</code> or <code>uucp</code> group).</li>
+      </ul>
+      <h3>After flashing</h3>
+      <p>The camera restarts. A new camera, or one flashed clean, has no WiFi yet: put it on WiFi from the <a href="setup.html">Connect page</a> (Bluetooth), or join its own network, <code>pixelbrat-xxxxxx</code>; its password is shown by <code>wifi status</code> on the USB console, or set one on the Connect page. Check the version with <code>version</code> on any console.</p>
+      <h3>What this page does</h3>
+      <p>It uses Espressif's <a href="https://github.com/espressif/esptool-js">esptool-js</a> (Apache-2.0), the browser version of the esptool that PlatformIO uses, served from this site. It writes the bootloader, the partition table and the app, as <code>pio run -t upload</code> does, and skips the settings area unless you asked for a clean install. Nothing is sent anywhere but to the board.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="ps_footer">
+  <div class="ps_footer_in">
+    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.1 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
+    <nav class="ps_footer_links" aria-label="Footer">
+      <a href="./">Home</a><a href="demo.html">Demo</a><a href="setup.html">Connect</a><a href="flash.html">Flash</a><a href="reference.html">Reference</a><a href="docs.html">Docs</a><a href="https://github.com/deftio/pixelbrat">GitHub</a><a href="llms.txt">llms.txt</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

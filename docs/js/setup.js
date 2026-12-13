@@ -36,7 +36,9 @@
     $('su-scan').addEventListener('click', scan);
     $('su-save').addEventListener('click', save);
     $('su-forget').addEventListener('click', forget);
-  $('su-retry').addEventListener('click', retry);
+    $('su-retry').addEventListener('click', retry);
+    $('su-apset').addEventListener('click', setApPass);
+    $('su-aponly').addEventListener('click', apOnly);
     $('su-snap').addEventListener('click', snap);
     term = PixelbratTerm.create($('su-console'), { rows: 16 });
     $('su-console').addEventListener('click', function () { if (!String(window.getSelection())) $('su-con-in').focus(); });
@@ -74,14 +76,16 @@
     if (on && s) {
       wifi = wifiText(s, dev.name);
       if (s.state === 'connected' && s.ip) app = { t: 'a', a: { href: 'http://' + s.ip + '/', target: '_blank', rel: 'noopener' }, c: 'http://' + s.ip + '/ ↗' };
-      else if (s.ap) app = ['on its own network: join ', { t: 'code', c: dev.name }, ', then open ', { t: 'code', c: 'http://192.168.4.1/' }];
+      else if (s.ap) app = ['on its own network: join ', { t: 'code', c: s.ap_name || dev.name }, ', then open ', { t: 'code', c: 'http://192.168.4.1/' }];
       else app = 'once the camera is on your WiFi';
     }
     var retry = $('su-retry');
     if (retry) {
       retry.hidden = !(on && s && s.ssid && s.state !== 'connected');
-      retry.textContent = s && s.ssid ? 'Try "' + s.ssid + '" again' : 'Try saved WiFi again';
+      retry.textContent = s && s.ssid ? (s.ap_only ? 'Join "' + s.ssid + '" again' : 'Try "' + s.ssid + '" again') : 'Try saved WiFi again';
     }
+    var aponly = $('su-aponly');
+    if (aponly) { aponly.disabled = !on || !s || !!s.ap_only; aponly.textContent = s && s.ap_only ? 'On its own network only' : 'Use its own network only'; }
     if (on) bw.mount('#su-facts', [fact('Bluetooth', bt), fact('Camera', cameraText(s)), fact('Frame rate', rateText(s)), fact('WiFi', wifi), fact('Camera app', app)]);
     else bw.clear('#su-facts');
     // Bluetooth slows WiFi; by default it turns itself off once WiFi is up and nothing is connected.
@@ -100,10 +104,13 @@
   // Which network the camera is on: the saved one it joins (station), its own (access point), or both.
   function wifiText(s, apName) {
     var t;
+    if (s.ap_only) return 'on its own network only, ' + (s.ap_name || apName) + ', at http://192.168.4.1/' + (s.ssid ? '; "' + s.ssid + '" stays saved, not tried (Join it again below)' : '');
     if (s.state === 'connected') t = 'joined "' + s.ssid + '", its saved network' + (s.rssi ? ' (' + s.rssi + ' dBm' + (s.rssi < -80 ? ', weak' : '') + ')' : '');
-    else if (s.ssid) t = 'not on "' + s.ssid + '"' + (s.why ? ': ' + s.why : '') + '. It keeps trying with the saved password every 30 s (not while someone is on its own network)';
+    else if (s.ssid) t = 'not on "' + s.ssid + '"' + (s.why ? ': ' + s.why : '') + '. ' + (s.retry_s === 0
+      ? 'Retries are paused while someone is on its own network'
+      : 'It keeps trying with the saved password every ' + (s.retry_s || 30) + ' s' + (s.ap ? ' (less often while its own network is on)' : ''));
     else t = 'no network saved: choose one below';
-    if (s.ap) t += '. It also serves its own network, ' + apName + ', at http://192.168.4.1/' + (s.state === 'connected' ? ' (closing it soon, as it is back on WiFi)' : '');
+    if (s.ap) t += '. It also serves its own network, ' + (s.ap_name || apName) + ', at http://192.168.4.1/ (password: the one you set, or wifi status on USB)' + (s.state === 'connected' ? '; closing it soon, as it is back on WiFi' : '');
     return t;
   }
 
@@ -249,6 +256,35 @@
       await write('cmd', 'retry');
       act('Try "' + ssid + '" again', 'wifi connect');
       say('Trying "' + ssid + '" again with its saved password…');
+    } catch (e) { say('Write failed: ' + e.message); }
+  }
+
+  // A new password for the camera's own network: the password characteristic carries it, then
+  // the command applies it (the camera restarts its access point with it at once).
+  async function setApPass() {
+    var pw = $('su-appass').value;
+    if (pw.length < 8 || pw.length > 63) return say('The access point password needs 8 to 63 characters.');
+    if (!(await canChange())) return;
+    try {
+      await write('pass', pw);
+      await write('cmd', 'ap password');
+      act('Set access point password', 'wifi ap password ********');
+      $('su-appass').value = '';
+      say(last && last.ap ? 'Saved: the camera\'s own network restarts with the new password now. Join it again with that password.'
+        : 'Saved: the camera\'s own network uses it when it starts.');
+    } catch (e) { say('Write failed: ' + e.message + '. Is the setup window still open? Hold BOOT on the camera for 3 seconds.'); }
+  }
+
+  // Its own network only: the saved network stays saved, and Try/Join again goes back to it.
+  async function apOnly() {
+    if (!(await canChange())) return;
+    var ssid = last && last.ssid;
+    if (!confirm('The camera serves only its own network' + (ssid ? ' and leaves "' + ssid + '", which stays saved' : '') + '. Go ahead?')) return;
+    try {
+      await write('cmd', 'ap only');
+      act('Use its own network only', 'wifi ap only');
+      say('Switching to its own network' + (ssid ? '; "' + ssid + '" stays saved' : '') + '…');
+      setTimeout(readStatus, 1500);
     } catch (e) { say('Write failed: ' + e.message); }
   }
 

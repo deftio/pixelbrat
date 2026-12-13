@@ -34,6 +34,8 @@
 
 // ---- WiFi and Bluetooth ----
 #define PB_WIFI_CONNECT_TIMEOUT_MS (20UL * 1000UL)   // then the access point fallback starts (if enabled)
+#define PB_WIFI_RETRY_MS     (30UL * 1000UL)    // how often the saved network is tried again
+#define PB_WIFI_RETRY_AP_MS  (120UL * 1000UL)   // ... while the access point is on (each try disturbs phones joining it)
 #define BLE_BOOT_WINDOW_MS   (5UL * 60UL * 1000UL)   // Bluetooth WiFi setup open after boot
 #define BLE_IDLE_OFF_MS      (2UL * 60UL * 1000UL)   // Bluetooth off after this long idle with WiFi up (not `ble always on`)
 #define BLE_MANUAL_WINDOW_MS (5UL * 60UL * 1000UL)   // after `ble open` or a long press on BOOT

@@ -2,7 +2,7 @@
  * change the C++ tables and run `make data` (make test checks this file is current). */
 (function (root) {
   var data = {
-   "version": "0.1.0",
+   "version": "0.1.1",
    "help": [
     {
      "topic": "help",
@@ -196,9 +196,9 @@
     {
      "topic": "wifi",
      "summary": "WiFi: status, scan, connect (or try the saved one again), forget, access point",
-     "usage": "wifi status\nwifi scan\nwifi connect <ssid> [password]\nwifi connect\nwifi forget\nwifi ap [on | off]\nwifi ap password <8-63 chars>\nwifi fallback on | off",
-     "details": "Quote names with spaces: wifi connect \"My Network\" \"my password\". The network and password are\nsaved: the camera joins it at every start and tries again every 30 s while it is out of reach\n(not while someone is on its access point: that would drop them). wifi connect on its own tries\nthe saved network now. With fallback on (default) the camera also serves its own network, the\naccess point, when none is saved or the saved one cannot be reached for 20 s; it closes it once\nit is back on its WiFi with nobody connected.\nChanging WiFi needs trust (see help auth).",
-     "example": "wifi connect \"My Network\" \"secret\"\nwifi ap on"
+     "usage": "wifi status\nwifi scan\nwifi connect <ssid> [password]\nwifi connect\nwifi forget\nwifi ap [on | off]\nwifi ap only\nwifi ap password <8-63 chars>\nwifi fallback on | off",
+     "details": "Quote names with spaces: wifi connect \"My Network\" \"my password\". The network and password are\nsaved: the camera joins it at every start and tries again every 30 s while it is out of reach\n(every 2 minutes while its access point is on, and not at all while someone is on it: each try\ndisturbs them). wifi connect on its own tries the saved network now. With fallback on (default)\nthe camera also serves its own network, the access point, when none is saved or the saved one\ncannot be reached for 20 s; it closes it once it is back on its WiFi with nobody connected.\nThe access point's password is made up at first start; wifi status on USB shows it, and\nwifi ap password sets a new one, which applies at once (anyone on it joins again).\nwifi ap on keeps the access point on beside your WiFi; wifi ap only uses the access point alone\nand keeps the saved network without trying it (across restarts too), and wifi connect goes\nback to the saved network; wifi ap off returns to automatic. Nothing is erased either way.\nChanging WiFi needs trust (see help auth).",
+     "example": "wifi connect \"My Network\" \"secret\"\nwifi ap only\nwifi connect"
     },
     {
      "topic": "ble",
@@ -392,7 +392,7 @@
      "method": "POST",
      "path": "/api/wifi",
      "summary": "join a network or change the access point (needs trust)",
-     "params": "JSON: {\"ssid\": \"...\", \"password\": \"...\"} | {\"retry\": true} (the saved network, now) | {\"ap\": true | false} | {\"forget\": true}"
+     "params": "JSON: {\"ssid\": \"...\", \"password\": \"...\"} | {\"retry\": true} (the saved network, now) | {\"ap\": true | false} | {\"ap_only\": true} (its own network only, the saved one kept; false or retry joins it again) | {\"ap_password\": \"8-63 chars\"} (applies at once) | {\"forget\": true}"
     },
     {
      "method": "GET",

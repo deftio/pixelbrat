@@ -555,7 +555,7 @@
         announce('changed motion detection (motion status)');
         return ok({ ok: true, motion: motionJson() });
       }
-      if (G && path === '/api/wifi') return ok({ state: 'connected', ssid: 'demo-network', saved: true, retry_s: 30, retry_paused: false, connected: true, ip: '192.168.1.42', rssi: -54, last_error: '', channel: 6,
+      if (G && path === '/api/wifi') return ok({ state: 'connected', ssid: 'demo-network', saved: true, retry_s: 30, retry_paused: false, ap_only: false, connected: true, ip: '192.168.1.42', rssi: -54, last_error: '', channel: 6,
         mac: '02:00:00:5E:1F:00', hostname: cfg.name + '.local', ap_fallback: cfg.ap_fallback, ap: { active: false, forced: false, ssid: 'pixelbrat-5e1f00', ip: '', clients: 0 },
         scanning: false, networks: [{ ssid: 'demo-network', rssi: -54, secure: true, channel: 6 }, { ssid: 'neighbours', rssi: -78, secure: true, channel: 11 }] });
       if (P && path === '/api/wifi') return err(403, 'the demo camera keeps its network');
@@ -686,7 +686,7 @@
           usage('fs'); break;
         case 'wifi':
           if (a1 === 'connect' && !argv[2]) { p('already on "demo-network" (the demo camera keeps its network)'); break; }
-          if (!a1 || a1 === 'status') { p('  wifi     connected to "demo-network", 192.168.1.42 (-54 dBm)  http://' + cfg.name + '.local/'); p('  fallback access point ' + (cfg.ap_fallback ? 'on' : 'off')); }
+          if (!a1 || a1 === 'status') { p('  wifi     connected to "demo-network", 192.168.1.42 (-54 dBm)  http://' + cfg.name + '.local/'); p('  fallback access point ' + (cfg.ap_fallback ? 'on' : 'off')); p('  ap password: shown on the USB console only; wifi ap password <8-63 chars> sets a new one'); }
           else if (a1 === 'scan') { p('scanning...'); p('  demo-network                      -54 dBm  ch 6'); p('  neighbours                        -78 dBm  ch 11'); }
           else p('the demo camera keeps its network');
           break;

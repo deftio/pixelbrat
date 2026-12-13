@@ -4,6 +4,52 @@ All notable changes to Pixelbrat are listed here. Versions match git tags and
 [GitHub releases](https://github.com/deftio/pixelbrat/releases); the camera reports its version in `info`,
 `GET /api/info` and the web app.
 
+## v0.1.1 (unreleased)
+
+The camera's own network made dependable and easy to switch to, firmware from the browser, and a size breakdown.
+
+### Highlights
+- **The access point works.** With no WiFi saved, the camera restarted every few seconds as soon as Bluetooth
+  started beside its access point, so phones saw the network but could not join and blamed the password. Fixed.
+- **Switch networks without erasing anything:** the camera's own network only, or back to the saved WiFi, from
+  Settings → WiFi, the Connect page or the console. The choice holds across restarts.
+- **Flash from the browser:** the new [Flash page](https://deftio.github.io/pixelbrat/flash.html) installs or
+  updates the firmware from Chrome or Edge over USB and keeps the camera's settings.
+
+### Firmware
+- **Fixed:** with no network saved, the camera crash-looped when Bluetooth started after its access point
+  (Bluetooth needs WiFi modem sleep, which an access point alone lacks). The access point now always keeps the
+  station side, and turning on modem sleep adds it if missing.
+- **Access point password:** made up at first start and shown by `wifi status` on USB (the one the running
+  access point uses). A new one (`wifi ap password`, `{"ap_password": ...}` on `POST /api/wifi`, Settings → WiFi,
+  or the Connect page's Bluetooth command `ap password`) applies at once: the access point restarts with it. It
+  used to wait for the next start, so the old password stayed in use.
+- **Gentler retries:** while the access point is on, the camera tries a saved network every 2 minutes instead of
+  every 30 s, since each try takes the radio off the access point's channel and a phone joining then fails.
+- **Switch networks without erasing:** `wifi ap only` (`{"ap_only": true}`, the Bluetooth command `ap only`)
+  serves only the camera's own network and keeps the saved one untried, across restarts; `wifi connect` on its
+  own goes back. `wifi status`, `/api/wifi` and the Bluetooth status report it.
+- **xelp 0.4.5** for the consoles. Its layout check confirms that `include/xelp_ovr.h` reaches both xelp and the
+  firmware; a mismatch is logged at start.
+
+### Web app and website
+- **Settings → WiFi** opens with "Which network to use" (the saved WiFi, or its own network only) and has a field
+  for the access point's password. The Connect page has the same two controls, and both pages explain where the
+  access point's password comes from and what to do when a phone says it is wrong.
+- **Flash page** (`docs/flash.html`): Espressif's [esptool-js](https://github.com/espressif/esptool-js) 0.7.1 (its
+  readable `lib/`, not the minified bundle) and [pako](https://github.com/nodeca/pako) 2.1.0, vendored with their
+  licences. It takes a release's full image or an app image, shows its SHA-256, writes what `pio run -t upload`
+  writes, and skips the settings area unless a clean install is chosen. In the top bar of every page.
+- **Firmware size:** `tools/size_report.py` (`make size`) breaks the image down by feature from the linker map;
+  the README has the table.
+- `tools/version.py` now covers every page of the website.
+
+### Repository
+- GitHub topics for finding the project; `main` is protected (CI must pass, no force pushes or deletion).
+
+### Credits
+- Written with Claude (Anthropic), working in Claude Code. Reviewed and released by the maintainer.
+
 ## v0.1.0 (unreleased)
 
 The first release: firmware for ESP32-S3 camera boards, the web app it serves, and the website.

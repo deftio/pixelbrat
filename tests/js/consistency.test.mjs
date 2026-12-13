@@ -5,6 +5,9 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const read = f => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
+const ROOT = new URL('../../', import.meta.url).pathname;
+const join = (...p) => p.join('/').replace(/\/+/g, '/');
+const existsSync = fs.existsSync, readdirSync = fs.readdirSync;
 const D = require('../../docs/js/device-data.js');
 const VERSION = read('VERSION').trim();
 
@@ -197,6 +200,75 @@ test('rejoin the saved network: console, API, Bluetooth, the app and the Connect
     assert.ok(read('src/net.cpp').includes(`"${k}"`), 'firmware ' + k);
     for (const f of ['tools/mock_device.js', 'docs/js/sim.js']) assert.ok(read(f).includes(k + ':'), f + ' ' + k);
   }
+});
+
+test('a new access point password applies at once, from every place that sets it', () => {
+  const net = read('src/net.cpp'), cli = read('src/cli.cpp'), ble = read('src/ble.cpp');
+  // It restarts a running access point (it used to wait for the next start, so the old password stayed in use).
+  assert.match(net, /bool netSetApPassword[\s\S]{0,300}if \(apOn\) apRestartAt =/);
+  assert.match(net, /apRestartAt[\s\S]{0,200}WiFi\.softAP\(apSsid\.c_str\(\), settings\.apPass\.c_str\(\)\)/);
+  assert.match(cli, /is\(argv\[2\], "password"\)[\s\S]{0,200}netSetApPassword\(argv\[3\]\)/, 'wifi ap password');
+  assert.ok(!/settings\.apPass = argv/.test(cli), 'the console goes through netSetApPassword');
+  assert.match(net, /getString\("ap_password", pass\)[\s\S]{0,200}netSetApPassword/, 'POST /api/wifi');
+  assert.match(ble, /v == "ap password"/, 'Bluetooth command');
+  assert.match(ble, /doApPass[\s\S]{0,300}netSetApPassword\(pass\)/);
+  assert.ok(read('docs/js/setup.js').includes("write('cmd', 'ap password')"), 'Connect page');
+  assert.ok(read('docs/js/app.js').includes('ap_password: pw'), 'the app');
+  assert.ok(read('docs/reference.html').includes('<code>ap password</code>'), 'reference');
+  // wifi status (USB only) shows what the running access point uses; announcements never carry it.
+  assert.match(cli, /netApPasswordInUse\(\)/);
+  assert.ok(!/announce\([^;]*apPass/.test(net + ble + cli), 'no password in announcements');
+  // The saved network is tried less often while the access point is on.
+  assert.match(net, /netRetrySeconds\(\) \* 1000/);
+  assert.match(read('src/config.h'), /PB_WIFI_RETRY_AP_MS/);
+});
+
+test('the access point keeps the station side, so Bluetooth can start beside it', () => {
+  // Bluetooth needs modem sleep, which only the station has: an AP-only radio crashed the camera
+  // in coex_core_enable whenever Bluetooth started after the access point with no network saved.
+  const net = read('src/net.cpp');
+  assert.ok(!/WiFi\.mode\([^)]*\bWIFI_AP\)/.test(net), 'never WIFI_AP alone');
+  assert.match(net, /void netPowerSave[\s\S]{0,120}WIFI_AP_STA/);
+});
+
+test('its own network only: switch without erasing the saved network, everywhere', () => {
+  const net = read('src/net.cpp');
+  assert.match(net, /void netUseApOnly\(\)/);
+  assert.ok(!/void netUseApOnly\(\)[\s\S]{0,600}settingsClearWifi/.test(net), 'does not erase the saved network');
+  assert.match(net, /if \(settings\.apOnly\) \{\s*if \(!apOn\) startAp\(\);\s*\} else if/, 'no retries while only on the access point');
+  assert.match(net, /bool netRetry\(\) \{[\s\S]{0,120}leaveApOnly\(\)/, 'wifi connect goes back');
+  assert.match(read('src/settings.cpp'), /"aponly"/, 'kept across restarts');
+  assert.match(read('src/cli.cpp'), /is\(argv\[2\], "only"\)[\s\S]{0,40}netUseApOnly/);
+  assert.match(read('src/ble.cpp'), /v == "ap only"/);
+  assert.ok(net.includes('getBool("ap_only", b)'));
+  assert.ok(read('docs/js/app.js').includes('{ ap_only: true }'), 'the app');
+  assert.ok(read('docs/js/setup.js').includes("write('cmd', 'ap only')"), 'Connect page');
+  for (const f of ['tools/mock_device.js', 'docs/js/sim.js']) assert.ok(read(f).includes('ap_only:'), f);
+  assert.match(read('src/core/help.cpp'), /wifi ap only/);
+});
+
+test('the Flash page: vendored esptool-js and pako with licences, settings kept, linked from every page', () => {
+  const html = read('docs/flash.html'), js = read('docs/js/flash.js');
+  const map = JSON.parse(/<script type="importmap">([\s\S]*?)<\/script>/.exec(html)[1]).imports;
+  for (const url of Object.values(map)) assert.ok(existsSync(join(ROOT, 'docs', url)), 'import map target ' + url);
+  for (const d of ['docs/vendor/esptool-js-0.7.1', 'docs/vendor/pako-2.1.0']) assert.ok(existsSync(join(ROOT, d, 'LICENSE')), d + ' LICENSE');
+  assert.ok(!existsSync(join(ROOT, 'docs/vendor/esptool-js-0.7.1/bundle.js')), 'the minified bundle is not vendored');
+  assert.match(js, /from '\.\.\/vendor\/esptool-js-0\.7\.1\/lib\/index\.js'/);
+  // Keeping settings never writes NVS (0x9000-0xdfff): the full image is cut around it.
+  assert.match(js, /const NVS = 0x9000, OTADATA = 0xe000, APP = 0x10000/);
+  assert.match(js, /b\.slice\(0, NVS\), address: 0[\s\S]{0,120}address: OTADATA[\s\S]{0,80}b\.slice\(APP\), address: APP/);
+  assert.match(js, /eraseAll: !keep/);
+  assert.match(read('THIRD_PARTY_NOTICES.md'), /esptool-js[\s\S]*pako/);
+  for (const f of readdirSync(join(ROOT, 'docs')).filter(f => f.endsWith('.html')))
+    assert.match(read('docs/' + f), /flash\.html" class="ps_tab/, f + ' links the Flash page');
+});
+
+test('xelp settings reach the library and the firmware alike (xelp 0.4.5 checks the layout)', () => {
+  const ini = read('platformio.ini');
+  const esp32 = /\[esp32\]([\s\S]*?)\n\[/.exec(ini)[1];
+  assert.match(esp32, /build_flags =[\s\S]*-DXELP_CONFIG_OVERRIDE/, 'a global build flag, so xelp.c sees include/xelp_ovr.h too');
+  assert.match(esp32, /deftio\/xelp@0\.4\.5/);
+  assert.match(read('src/cli.cpp'), /begin\(about, s\) == XELP_E_LAYOUT\) deviceLog/);
 });
 
 test('the mock serves every web file the firmware embeds', () => {

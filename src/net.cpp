@@ -4,6 +4,7 @@
 #include <ESPAsyncWebServer.h>
 #include <ESPmDNS.h>
 #include <WiFi.h>
+#include <esp_wifi.h>
 #include <mbedtls/base64.h>
 #include <mbedtls/sha256.h>
 
@@ -36,7 +37,7 @@ static AsyncWebSocket ws("/ws");
 // =====================================================================================
 
 static bool apOn = false, apForced = false, wasConnected = false, mdnsUp = false;
-static uint32_t staAttemptMs = 0, connectedSinceMs = 0;
+static uint32_t staAttemptMs = 0, connectedSinceMs = 0, apRestartAt = 0;
 static volatile int lastReason = 0;   // ESP-IDF disconnect reason of the last failed attempt, 0 when connected
 static String apSsid;
 
@@ -58,11 +59,12 @@ String netApIp() { return apOn ? WiFi.softAPIP().toString() : String(); }
 String netApSsid() { return apSsid; }
 String netSsid() { return settings.ssid; }
 int netRssi() { return netStaConnected() ? WiFi.RSSI() : 0; }
-int netLastErrorCode() { return netStaConnected() ? 0 : lastReason; }
+int netLastErrorCode() { return netStaConnected() || settings.apOnly ? 0 : lastReason; }
 const char* netLastError() { return pb::wifiReasonText(netLastErrorCode()); }
 
 const char* netStateText() {
   if (netStaConnected()) return "connected";
+  if (settings.apOnly) return apOn ? "access point" : "offline";
   if (settings.ssid.length() && millis() - staAttemptMs < PB_WIFI_CONNECT_TIMEOUT_MS) return "connecting";
   if (apOn) return "access point";
   return settings.ssid.length() ? "connecting" : "offline";
@@ -70,7 +72,9 @@ const char* netStateText() {
 
 static void startAp() {
   if (apOn) return;
-  WiFi.mode(settings.ssid.length() ? WIFI_AP_STA : WIFI_AP);
+  // Always with the station side, even with no network saved: Bluetooth needs WiFi modem sleep,
+  // which only the station has, and IDF aborts (coex_core_enable) if Bluetooth starts on an AP alone.
+  WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(apSsid.c_str(), settings.apPass.c_str());
   apOn = true;
   deviceLog("access point \"%s\" on at %s", apSsid.c_str(), WiFi.softAPIP().toString().c_str());
@@ -94,7 +98,15 @@ static void staBegin() {
   WiFi.begin(settings.ssid.c_str(), settings.pass.c_str());
 }
 
+// Back from "its own network only" to joining the saved network (the choice is kept across restarts).
+static void leaveApOnly() {
+  if (!settings.apOnly) return;
+  settings.apOnly = false;
+  settingsSave();
+}
+
 void netConnect(const String& ssid, const String& pass) {
+  leaveApOnly();
   settings.ssid = ssid;
   settings.pass = pass;
   settingsSaveSecrets();
@@ -107,6 +119,7 @@ void netConnect(const String& ssid, const String& pass) {
 
 bool netRetry() {
   if (!settings.ssid.length()) return false;
+  leaveApOnly();
   deviceLog("trying \"%s\" again (saved password)", settings.ssid.c_str());
   wasConnected = false;
   lastReason = 0;
@@ -115,8 +128,30 @@ bool netRetry() {
   return true;
 }
 
+// While the access point is on, the saved network is tried less often: each try makes the radio
+// leave the access point's channel for a few seconds, and a phone joining then fails its handshake
+// and reports a wrong password.
+int netRetrySeconds() { return (apOn ? PB_WIFI_RETRY_AP_MS : PB_WIFI_RETRY_MS) / 1000; }
+
+bool netSetApPassword(const String& pass) {
+  settings.apPass = pass;
+  settingsSaveSecrets();
+  deviceLog(apOn ? "access point password changed; restarting the access point with it" : "access point password changed");
+  if (apOn) apRestartAt = millis() + 1500;   // after the reply that asked for it has gone out
+  return apOn;
+}
+
+String netApPasswordInUse() {
+  if (!apOn) return String();
+  wifi_config_t cfg;
+  if (esp_wifi_get_config(WIFI_IF_AP, &cfg) != ESP_OK) return String();
+  char buf[65] = {0};
+  memcpy(buf, cfg.ap.password, 64);
+  return String(buf);
+}
+
 bool netRetryPaused() {
-  return settings.ssid.length() && !netStaConnected() && apOn && WiFi.softAPgetStationNum() > 0;
+  return settings.ssid.length() && !settings.apOnly && !netStaConnected() && apOn && WiFi.softAPgetStationNum() > 0;
 }
 
 void netForget() {
@@ -127,12 +162,35 @@ void netForget() {
   bleNotifyStatus();
 }
 
-void netPowerSave(bool on) { WiFi.setSleep(on); }
+void netPowerSave(bool on) {
+  if (on && WiFi.getMode() == WIFI_AP) WiFi.mode(WIFI_AP_STA);   // modem sleep lives on the station side
+  WiFi.setSleep(on);
+}
 
 void netSetAp(bool on) {
   apForced = on;
   if (on) startAp();
+  else if (settings.apOnly) netRetry();   // back to automatic: join the saved network again
 }
+
+void netUseApOnly() {
+  apForced = false;
+  if (!settings.apOnly) {
+    settings.apOnly = true;
+    settingsSave();
+  }
+  wasConnected = false;                   // leaving on purpose: no "connection lost; retrying"
+  if (WiFi.status() == WL_CONNECTED || settings.ssid.length()) WiFi.disconnect(false, false);
+  lastReason = 0;
+  startAp();
+  if (settings.ssid.length())
+    deviceLog("using its own network only; \"%s\" stays saved (wifi connect joins it again)", settings.ssid.c_str());
+  else
+    deviceLog("using its own network only");
+  bleNotifyStatus();
+}
+
+bool netApOnly() { return settings.apOnly; }
 
 static void startMdns() {
   if (mdnsUp) return;
@@ -164,16 +222,26 @@ static void wifiLoop() {
     deviceLog("WiFi connection lost; retrying");
     bleNotifyStatus();
   }
-  if (!conn && settings.ssid.length()) {
+  if (settings.apOnly) {
+    if (!apOn) startAp();
+  } else if (!conn && settings.ssid.length()) {
     // Retry every 30 s, but not while someone is using the access point: a station
     // attempt makes the radio hop channels and drops them.
-    if (now - staAttemptMs > 30000 && (!apOn || WiFi.softAPgetStationNum() == 0)) staBegin();
+    if (now - staAttemptMs > (uint32_t)netRetrySeconds() * 1000 && (!apOn || WiFi.softAPgetStationNum() == 0)) staBegin();
     if (settings.apFallback && !apOn && now - staAttemptMs > PB_WIFI_CONNECT_TIMEOUT_MS) startAp();
   }
   if (!settings.ssid.length() && settings.apFallback && !apOn) startAp();
-  if (apOn && !apForced) {
+  if (apOn && !apForced && !settings.apOnly) {
     bool noLongerNeeded = conn && now - connectedSinceMs > 60000 && WiFi.softAPgetStationNum() == 0;
     if (noLongerNeeded || (!settings.apFallback && (conn || settings.ssid.length()))) stopAp();
+  }
+  if (apRestartAt && (int32_t)(now - apRestartAt) >= 0) {
+    apRestartAt = 0;
+    if (apOn) {
+      WiFi.softAP(apSsid.c_str(), settings.apPass.c_str());
+      deviceLog("access point \"%s\" restarted with its new password", apSsid.c_str());
+      bleNotifyStatus();
+    }
   }
   if (!mdnsUp && (conn || apOn)) startMdns();
 
@@ -251,7 +319,7 @@ void netWifiJson(JsonWriter& w, bool withScan) {
       .kv("state", netStateText())
       .kv("ssid", settings.ssid.c_str())
       .kv("saved", settings.ssid.length() > 0)
-      .kv("retry_s", 30)
+      .kv("retry_s", netRetrySeconds())
       .kv("retry_paused", netRetryPaused())
       .kv("connected", conn)
       .kv("ip", netIp().c_str())
@@ -261,6 +329,7 @@ void netWifiJson(JsonWriter& w, bool withScan) {
       .kv("mac", WiFi.macAddress().c_str())
       .kv("hostname", (settings.name + ".local").c_str())
       .kv("ap_fallback", settings.apFallback)
+      .kv("ap_only", settings.apOnly)
       .key("ap")
       .beginObject()
       .kv("active", apOn)
@@ -736,6 +805,18 @@ static void routes() {
       netConnect(ssid.c_str(), pass.c_str());
       announce(r, "wifi connect \"%s\"%s", ssid.c_str(), pass.empty() ? "" : " ********");
     }
+    if (j.getString("ap_password", pass)) {
+      if (pass.size() < 8 || pass.size() > 63) { sendError(r, 400, "ap_password must be 8-63 characters"); return; }
+      netSetApPassword(pass.c_str());
+      announce(r, "wifi ap password ********");
+    }
+    if (j.getBool("ap_only", b)) {
+      if (b) { netUseApOnly(); announce(r, "wifi ap only"); }
+      else if (settings.apOnly) {
+        if (settings.ssid.length()) netRetry(); else { settings.apOnly = false; settingsSave(); }
+        announce(r, "wifi connect");
+      }
+    }
     if (j.getBool("ap", b)) {
       netSetAp(b);
       announce(r, "wifi ap %s", b ? "on" : "off");
@@ -850,7 +931,7 @@ void netBegin() {
     }
   }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
   WiFi.onEvent([](arduino_event_id_t, arduino_event_info_t) { lastReason = 0; }, ARDUINO_EVENT_WIFI_STA_GOT_IP);
-  if (settings.ssid.length()) staBegin();
+  if (settings.ssid.length() && !settings.apOnly) staBegin();
   else staAttemptMs = millis();
 
   // Every request: the password (when set), then the origin check for anything that changes state.

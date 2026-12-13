@@ -19,6 +19,8 @@ LIBDEPS = ".pio/libdeps/xiao-esp32s3-sense"
 COMPONENTS = [
     ("bitwrench", "BSD-2-Clause", "firmware, website", ["lib/bitwrench/LICENSE.txt"]),
     ("quikdown", "BSD-2-Clause", "website", ["docs/vendor/quikdown-LICENSE.txt"]),
+    ("esptool-js", "Apache-2.0", "website (the Flash page)", ["docs/vendor/esptool-js-0.7.1/LICENSE"]),
+    ("pako", "MIT", "website (the Flash page)", ["docs/vendor/pako-2.1.0/LICENSE"]),
     ("xelp", "BSD-2-Clause", "firmware", [LIBDEPS + "/xelp/LICENSE.txt"]),
     ("AsyncTCP", "LGPL-3.0", "firmware", [LIBDEPS + "/AsyncTCP/LICENSE"]),
     ("ESPAsyncWebServer", "LGPL-3.0", "firmware", [LIBDEPS + "/ESPAsyncWebServer/LICENSE"]),

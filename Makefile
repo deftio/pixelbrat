@@ -4,7 +4,7 @@ ENVS = xiao-esp32s3-sense esp32s3-eye freenove-esp32s3-cam
 ENV ?= xiao-esp32s3-sense
 HOST ?= pixelbrat.local
 
-.PHONY: help test test-native test-js test-py test-data test-hw build flash monitor serve mock data version release-images
+.PHONY: help test test-native test-js test-py test-data test-hw build flash monitor serve mock data version release-images size
 
 help:
 	@echo "make test        host tests: C++ core (native), JavaScript, Python, generated data current"
@@ -17,6 +17,7 @@ help:
 	@echo "make data        after editing a table in src/core/: rewrite docs/js/device-data.js and docs/reference.html"
 	@echo "make version     write VERSION into the README, website, llms.txt (tools/version.py)"
 	@echo "make release-images  dist/: upgrade and full images for every board, licences, SHA-256 sums"
+	@echo "make size        where the firmware's bytes go, by feature (after make build)"
 
 test: test-data test-native test-js test-py
 
@@ -75,3 +76,6 @@ release-images: build
 	python3 tools/notices.py dist/pixelbrat-v$(VERSION)-LICENSES.txt
 	cd dist && shasum -a 256 pixelbrat-v$(VERSION)-*.bin pixelbrat-v$(VERSION)-LICENSES.txt > pixelbrat-v$(VERSION)-SHA256SUMS.txt
 	@cat dist/pixelbrat-v$(VERSION)-SHA256SUMS.txt
+
+size:
+	python3 tools/size_report.py $(if $(ENV),--map .pio/build/$(ENV)/firmware.map)

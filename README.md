@@ -4,7 +4,7 @@
 Flash it on a Seeed Studio XIAO ESP32S3 Sense, an ESP32-S3-EYE, a Freenove ESP32-S3 CAM or a similar board.
 Then watch, capture, record, timelapse and filter in any browser, or drive it from a script over HTTP, USB or Bluetooth.
 
-[![Version](https://img.shields.io/badge/version-0.1.0-0891b2.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.1-0891b2.svg)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-BSD--2--Clause-blue.svg)](LICENSE)
 [![CI](https://github.com/deftio/pixelbrat/actions/workflows/ci.yml/badge.svg)](https://github.com/deftio/pixelbrat/actions/workflows/ci.yml)
 [![Platform](https://img.shields.io/badge/ESP32--S3-PlatformIO-teal.svg)](platformio.ini)
@@ -12,6 +12,7 @@ Then watch, capture, record, timelapse and filter in any browser, or drive it fr
 [Website](https://deftio.github.io/pixelbrat/) ·
 [Demo](https://deftio.github.io/pixelbrat/demo.html) ·
 [Connect](https://deftio.github.io/pixelbrat/setup.html) ·
+[Flash](https://deftio.github.io/pixelbrat/flash.html) ·
 [Reference](https://deftio.github.io/pixelbrat/reference.html) ·
 [Quick start](#quick-start)
 
@@ -29,7 +30,8 @@ Then watch, capture, record, timelapse and filter in any browser, or drive it fr
 | **Filters** | 34 filters in the browser that you can chain, tune and record: edges, blur, sharpen, emboss, a custom kernel editor, posterize, pixelate, threshold, false colour, rotate and crop, temporal average, frame difference, motion trails, histograms, an ASCII view. |
 | **Console** | One command set over USB serial, Bluetooth and the web, with help for every command: arguments, ranges, units, defaults and an example. Every console shows what the others changed. |
 | **Bluetooth** | From the website's [Connect page](https://deftio.github.io/pixelbrat/setup.html), with no network at all: put it on WiFi, see which camera it is and how fast it runs, take full-size photos (1600×1200 in about 2 seconds), use the console. |
-| **WiFi** | Joins your network and finds it again after a dropout; serves its own network when yours is out of reach. Found as `pixelbrat.local`. |
+| **WiFi** | Joins your network and finds it again after a dropout, or serves its own network (an access point) when yours is out of reach or when you choose it. Switch between them without erasing anything. Found as `pixelbrat.local`. |
+| **Flash from the browser** | The website's [Flash page](https://deftio.github.io/pixelbrat/flash.html) installs or updates the firmware over USB from Chrome or Edge, keeping the camera's settings. |
 | **API** | Everything the web app does goes through a documented HTTP API with a live event stream, so a script can do it too. |
 
 No cloud, no accounts, no telemetry. The web app is built with [bitwrench.js](https://github.com/deftio/bitwrench) and served by the camera itself.
@@ -44,10 +46,13 @@ Pixelbrat is a sibling of [Firebrat](https://github.com/deftio/firebrat), the th
    cd pixelbrat
    pio run -e xiao-esp32s3-sense -t upload    # or esp32s3-eye, freenove-esp32s3-cam
    ```
+   Or from the browser, with no tools: the [Flash page](https://deftio.github.io/pixelbrat/flash.html) (Chrome or Edge on
+   a computer, over USB) writes a release image (`pixelbrat-v<version>-<board>-full.bin`) and keeps the camera's
+   settings unless you ask for a clean install.
 3. **Put it on WiFi**, any one of:
    - open the [Connect page](https://deftio.github.io/pixelbrat/setup.html) in Chrome or Edge and connect over Bluetooth;
    - at the USB console (`pio device monitor`): `wifi connect "MyNetwork" "my password"`;
-   - join its access point, `pixelbrat-xxxxxx` (the USB console's `wifi status` shows the password), and open `http://192.168.4.1/`.
+   - join its access point, `pixelbrat-xxxxxx` (the USB console's `wifi status` shows the password; set your own with `wifi ap password` or on the Connect page), and open `http://192.168.4.1/`.
 4. **Open** `http://pixelbrat.local/`, or the address `wifi status` shows, on any phone or computer on that network.
 
 No hardware yet? The [demo](https://deftio.github.io/pixelbrat/demo.html) runs the same web app on a simulated camera.
@@ -81,7 +86,7 @@ Open the camera's address in a browser. The views:
 | **Timelapse** | On the camera, or in the browser with the video made there |
 | **Files** | The SD card: browse, preview photos, play AVI recordings in the page, download, delete; mount or format the card |
 | **Filters** | The filter chain, presets, a kernel editor, side-by-side view, histogram, ASCII view; save a PNG or record the filtered video |
-| **Settings** | Name, WiFi (which network it is on, try the saved one again, join another), access point fallback, CORS, the clock, the stream |
+| **Settings** | Name; WiFi (which network it is on, your WiFi or its own network only, join another, the access point's password); access point fallback, CORS, the clock, the stream |
 | **Terminal** | The console, over a WebSocket that reconnects by itself on a weak link |
 | **Diagnostics** | Measured frame rate, throughput, dropped frames, memory, WiFi signal, capture latency, events, raw JSON |
 
@@ -94,15 +99,18 @@ The camera runs only as fast as someone needs: full speed while anything watches
 
 ## WiFi and access
 
-- **Two networks: the one it joins, and its own.** The WiFi network and password you give it are saved; the
-  camera joins that network at every start and, while it is out of reach, tries again every 30 seconds with the
-  saved password (`wifi connect` with nothing after it, **Try again** in Settings → WiFi or on the Connect page
-  tries at once). With none saved, or when the saved one has been out of reach for 20 seconds, it also serves its
-  own network, an access point named after the camera, at `http://192.168.4.1/` (the password is generated on
-  first boot; the USB console's `wifi status` shows it). While someone is on that network the camera stops
-  retrying, since each try would drop them. It closes the access point once it is back on WiFi with nobody
-  connected; `wifi ap on` keeps it on, `wifi fallback off` never starts it. `wifi status`, Settings → WiFi and the
-  Connect page say which network it is on.
+- **Your WiFi.** The network and password you give it are saved. The camera joins at every start and, while the
+  network is out of reach, tries again every 30 seconds. `wifi connect` with nothing after it (or **Try again**
+  in Settings → WiFi and on the Connect page) tries at once.
+- **Its own network.** With no WiFi saved, or when the saved one has been out of reach for 20 seconds, the camera
+  also serves an access point named after it, `pixelbrat-xxxxxx`, at `http://192.168.4.1/`. Its password is made
+  up at first start: `wifi status` on the USB console shows it, and `wifi ap password`, Settings → WiFi or the
+  Connect page set your own, at once. While it is on, the camera looks for your WiFi only every 2 minutes, and not
+  at all while someone is on it. It closes once the camera is back on your WiFi with nobody connected.
+- **Switching, without erasing anything.** `wifi ap only` (**Its own network only** in Settings → WiFi and on the
+  Connect page) uses the access point alone and keeps your WiFi saved but untried, across restarts.
+  `wifi connect` (**Join "…"**) goes back. `wifi ap on` keeps both on; `wifi fallback off` never starts the
+  access point. `wifi status`, Settings → WiFi and the Connect page always say which network it is on.
 - **mDNS.** The camera answers as `<name>.local` (default `pixelbrat.local`) and advertises `_http._tcp` and `_pixelbrat._tcp`. Android often lacks mDNS: use the address.
 - **Bluetooth starts when it is needed.** Bluetooth and WiFi share one radio, and WiFi needs power-save mode while Bluetooth is on, which made replies several times slower on a XIAO (a 10 KB photo took 2 to 20 seconds instead of half a second). So Bluetooth starts only when there is no WiFi saved, when the camera cannot reach its WiFi for 20 seconds, or when you hold BOOT for 3 seconds (`ble open`). It turns itself off again once WiFi has been up for 2 minutes with nothing connected over Bluetooth, so WiFi gets its full speed back; asking for it after that restarts the camera with it on. `ble always on` keeps it on, for Bluetooth photos and the console at any time.
 - **Bluetooth, with no network.** The [Connect page](https://deftio.github.io/pixelbrat/setup.html) (Chrome or Edge; Bluefy on iOS) shows the camera, its board, its photo and video sizes and its measured frame rates; takes photos at the photo resolution (sent in checked pieces at 30 to 45 KB/s, so 1600×1200 in about 2 seconds); runs the console; and sets WiFi. It works where WiFi does not, which on a crowded or distant 2.4 GHz network is often.
@@ -185,7 +193,7 @@ ffplay http://pixelbrat.local:81/stream                           # the stream
 | `GET /api/stream` | the stream's URL (port 81), with a token when a password is set |
 | `GET`, `POST /api/record`, `/api/timelapse`, `/api/motion` | start, stop, configure, status |
 | `GET /api/files?path=/videos`, `GET`, `DELETE /files/<path>`, `GET /api/storage` | the SD card |
-| `GET`, `POST /api/wifi` | which network it is on, why it is not, a scan; join, try again (`{"retry": true}`), forget, the access point |
+| `GET`, `POST /api/wifi` | which network it is on, why it is not, a scan; join, try again (`{"retry": true}`), forget, the access point and its password (`{"ap_password": "..."}`) |
 | `GET`, `POST /api/config` | name, access point fallback, CORS, the clock, the stream |
 | `GET /api/events` | Server-Sent Events: status, record, timelapse, motion, storage, log |
 | `POST /api/cli` | any console command: `{"cmd": "help cam"}` |
@@ -222,6 +230,41 @@ The web page is static, gzipped into flash at build time, and talks to the camer
 The filters run in the browser on the JPEG frames, so the camera stays fast and simple.
 The tables that describe the camera (console help, API routes, camera controls, resolutions, board pins) live once in `src/core/` and are exported to the website and the demo by `tools/export_device_data.py`, so the docs cannot drift from the firmware.
 
+## Firmware size
+
+The XIAO build is 1.75 MB (1,796,112 bytes), 54% of its 3.2 MB app partition, which leaves about 1.5 MB free.
+The other two boards are within 25 KB of it. Pixelbrat's own code and its embedded web app are 238 KB, 13.6%;
+the rest is libraries, and the largest is Bluetooth (about 537 KB with the controller and the Arduino BLE
+library). `make size` prints this table from the linker map (`tools/size_report.py`; `--objects` lists every
+file):
+
+| Part | Flash KB | Share |
+|------|---------:|------:|
+| Web app: bitwrench.js, embedded gzipped | 47.0 | 2.7% |
+| Web app: app.js, filters.js, term.js, index.html, logo, gzipped | 39.3 | 2.2% |
+| Console: `src/cli.cpp` and xelp 0.4.5 | 33.4 | 1.9% |
+| Network: `src/net.cpp` (HTTP API, events, WebSocket, WiFi) | 32.0 | 1.8% |
+| Core: `src/core/` (JSON, AVI, motion, help, routes and other tables) | 27.8 | 1.6% |
+| Device, recording/timelapse/motion, Bluetooth, SD card, camera, stream, settings (`src/`) | 58.2 | 3.3% |
+| **Pixelbrat** | **237.7** | **13.6%** |
+| Bluetooth: Bluedroid host | 315.4 | 18.0% |
+| Bluetooth: mesh (unused; the prebuilt Arduino SDK links it) | 109.1 | 6.2% |
+| Bluetooth: controller, and the Arduino BLE library | 112.5 | 6.4% |
+| WiFi: driver, supplicant, Arduino WiFi | 241.5 | 13.8% |
+| TCP/IP: lwIP, mDNS | 122.5 | 7.0% |
+| Web server: ESPAsyncWebServer, AsyncTCP | 60.3 | 3.4% |
+| Files: FATFS, SD/MMC, VFS, Arduino SD | 65.2 | 3.7% |
+| Camera driver: esp32-camera, JPEG conversion | 51.5 | 2.9% |
+| Radio: PHY and WiFi/Bluetooth coexistence | 39.8 | 2.3% |
+| Crypto: mbedTLS (mostly for the WiFi supplicant) | 29.8 | 1.7% |
+| Settings storage: NVS, Preferences | 21.9 | 1.3% |
+| C/C++ runtime: newlib (60 KB of it printf and scanf), libstdc++ | 132.2 | 7.5% |
+| FreeRTOS, ESP-IDF system and drivers, Arduino core, alignment | 214.3 | 12.2% |
+| **Total** | **1753.9** | **100%** |
+
+RAM: 188 KB of internal RAM is taken at start (84 KB of it code that must run from RAM, 76 KB zeroed data).
+Frame slots and other buffers are allocated at run time, mostly in the 8 MB PSRAM.
+
 ## Project layout
 
 | Path | What is there |
@@ -229,8 +272,8 @@ The tables that describe the camera (console help, API routes, camera controls, 
 | `src/` | The firmware: `camera` (acquisition, frame slots, controls, photos), `stream` (port 81), `net` (WiFi, mDNS, HTTP API, events, access control), `jobs` (recording, timelapse, motion), `storage` (SD, format), `ble` (WiFi setup, photos and console), `cli` (xelp console), `settings` (NVS), `device` (state, LED, button, JSON) |
 | `src/core/` | Hardware-free code with host tests: JSON, AVI writer, motion detector, timelapse clock, rate meters, paths, and the tables (help, routes, controls, resolutions, boards) |
 | `web/index.html` | The page the camera serves; the app itself is `docs/js/app.js` |
-| `docs/` | The website (GitHub Pages): pages, the app, the filters, the simulated camera, vendored bitwrench and quikdown |
-| `tools/` | Version stamping, web asset embedding, data export, a mock camera, a Python client |
+| `docs/` | The website (GitHub Pages): pages, the app, the filters, the simulated camera, the Flash page; vendored bitwrench, quikdown, esptool-js and pako |
+| `tools/` | Version stamping, web asset embedding, data export, a mock camera, a Python client, the size report |
 | `test/test_core/` | C++ unit tests (Unity, `pio test -e native`) |
 | `tests/` | JavaScript, Python and hardware tests |
 
@@ -260,6 +303,8 @@ CI runs `make test` on pushes to `main` and on pull requests.
 | After changing a table in `src/core/` | `make data` (rewrites `docs/js/device-data.js` and the reference page) |
 | Bump the version | Edit `VERSION`, then `make version` |
 | Flash and watch | `make flash ENV=esp32s3-eye`, `make monitor` |
+| Release images | `make release-images` (`dist/`: full and upgrade images per board, licences, SHA-256 sums) |
+| Firmware size by feature | `make size` |
 
 To publish the website: *Settings → Pages → Deploy from a branch → `main` / `/docs`*.
 The site's Docs page renders this README with [quikdown.js](https://github.com/deftio/quikdown), so keep its headings stable (they are anchor links).
@@ -276,6 +321,8 @@ Working with an AI coding agent? See [AGENTS.md](AGENTS.md). For a one-page summ
 | The Connect page does not find the camera | Bluetooth is off while the camera is on WiFi (it slows WiFi): hold BOOT for 3 seconds, or `ble open` at the USB console. |
 | The camera keeps dropping off WiFi, or its address is unreachable | The 2.4 GHz link is weak or crowded (hotels and flats often are; your computer may be on 5 GHz and fine). Fit the antenna and move closer. `wifi status` says why it left; it rejoins by itself, and **Try again** in Settings → WiFi or `wifi connect` tries at once. Meanwhile Bluetooth (the Connect page) still takes photos and runs the console. |
 | WiFi does not connect | `wifi status` says why: the network not found (out of range, or 5 GHz only), the password, or a weak signal. Fit the antenna: on the XIAO, the small one in the box clips onto the board's U.FL connector, and without it the range is a few metres. |
+| The phone says the access point's password is wrong | `wifi status` on the USB console shows the password in use (`ap password`); set one you will remember with `wifi ap password <8-63 chars>`, Settings → WiFi or the Connect page. If a saved network is out of reach, the camera still looks for it every 2 minutes, and a phone joining just then can fail: try again, or `wifi forget` while you use the access point. Forget the network on the phone so it does not reuse an old password. |
+| The Flash page does not connect | Close anything else holding the port (`pio device monitor`, another tab), use a data cable, and if needed hold BOOT while plugging in. The page lists more. |
 | The camera is on WiFi but the browser cannot reach it | Be on the same network. Hotel, office and guest networks often keep devices apart: use the camera's own access point, or a phone hotspot. |
 | Low frame rate | Lower the resolution or the JPEG quality, add light, move closer to the router; Diagnostics shows the measured rate and the WiFi signal. |
 | No SD card | The card must be FAT32. Cards over 32 GB come formatted exFAT, which the camera cannot read: `fs format yes` at the console (or Format card in Files) makes any card FAT32, erasing it. On the XIAO the card sits on the camera board. |
@@ -291,8 +338,8 @@ What the camera and the website do with your data: [PRIVACY.md](PRIVACY.md) (in 
 
 ## Version and licence
 
-**Version 0.1.0**. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+**Version 0.1.1**. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 Pixelbrat is © 2026 M. A. Chatterjee ([deftio](https://github.com/deftio)), released under the [BSD-2-Clause licence](LICENSE).
-It is built with other people's code, which keeps its own licence: bitwrench, quikdown and xelp (BSD-2-Clause), esp32-camera and the Arduino-ESP32 core (Apache-2.0 and LGPL), and ESPAsyncWebServer and AsyncTCP (LGPL).
+It is built with other people's code, which keeps its own licence: bitwrench, quikdown and xelp (BSD-2-Clause), esp32-camera and the Arduino-ESP32 core (Apache-2.0 and LGPL), ESPAsyncWebServer and AsyncTCP (LGPL), and on the website's Flash page esptool-js (Apache-2.0) and pako (MIT).
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists each one.

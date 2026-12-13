@@ -17,7 +17,7 @@
 (function (root) {
   'use strict';
   var F = root.PixelbratFilters;
-  var VERSION = '0.1.0';
+  var VERSION = '0.1.1';
 
   // =====================================================================================
   // Transport: the real camera, or the simulation
@@ -1309,6 +1309,8 @@
     // Which network the camera is on, in words: the saved one it joins, its own, or both.
     function wifiNow(w) {
       var t;
+      if (w.ap_only) return 'Using its own network only, "' + w.ap.ssid + '", at http://192.168.4.1/' + (w.ap.clients ? ' (' + w.ap.clients + ' connected)' : '') + '. ' +
+        (w.saved ? '"' + w.ssid + '" stays saved but is not tried, after restarts too, until you choose it again.' : 'No other network is saved.');
       if (w.connected) t = 'Joined "' + w.ssid + '", its saved network, at ' + w.ip + '. It rejoins it at every start.';
       else if (w.saved) t = 'Not on "' + w.ssid + '"' + (w.last_error ? ': ' + w.last_error : '') + '. ' +
         (w.retry_paused ? 'Retries are paused while someone is on its own network (each try would drop them).' : 'It tries again with the saved password every ' + (w.retry_s || 30) + ' s.');
@@ -1321,17 +1323,25 @@
     function wifiRender(w) {
       put('pb_wifi', [
         note(wifiNow(w), w.connected ? '' : 'warn'),
-        w.saved && !w.connected ? { t: 'div', a: { class: 'pb_row' }, c: [
-          btn('Try "' + w.ssid + '" again', function () {
+        { t: 'h4', c: 'Which network to use' },
+        { t: 'div', a: { class: 'pb_row' }, c: [
+          w.saved ? btn(w.connected ? 'On "' + w.ssid + '"' : 'Join "' + w.ssid + '"', function () {
             if (w.ap.active && w.ap.clients && !confirm('The camera switches channels to look for "' + w.ssid + '": if you are on its own network, this page may lose it for a few seconds. Go ahead?')) return;
-            T.post('/api/wifi', { retry: true }).then(function () { toast('Trying "' + w.ssid + '" with its saved password…'); setTimeout(function () { T.get('/api/wifi').then(wifiRender); }, 8000); }, fail);
-          }, 'primary'),
-          { t: 'span', a: { class: 'pb_muted' }, c: 'uses the saved password · console: wifi connect' }] } : null,
+            T.post('/api/wifi', { retry: true }).then(function () { toast('Joining "' + w.ssid + '" with its saved password…'); setTimeout(function () { T.get('/api/wifi').then(wifiRender); }, 8000); }, fail);
+          }, w.connected ? '' : 'primary') : null,
+          btn(w.ap_only ? 'Its own network only (now)' : 'Its own network only', function () {
+            if (w.ap_only) return;
+            if (!confirm('The camera serves only its own network, "' + w.ap.ssid + '"' + (w.saved ? ', and leaves "' + w.ssid + '" (it stays saved; choose it here or type wifi connect to go back)' : '') +
+              '. If this page reaches the camera through ' + (w.connected ? '"' + w.ssid + '"' : 'another network') + ', it loses it: join "' + w.ap.ssid + '" and open http://192.168.4.1/. Go ahead?')) return;
+            T.post('/api/wifi', { ap_only: true }).then(function () { toast('Switching to its own network, "' + w.ap.ssid + '"…'); setTimeout(function () { T.get('/api/wifi').then(wifiRender, function () {}); }, 3000); }, fail);
+          }, w.ap_only ? 'primary' : '')] },
+        { t: 'p', a: { class: 'pb_muted' }, c: 'Nothing is erased when you switch. Console: wifi connect (the saved network), wifi ap only (its own network only), wifi ap on (both). The choice holds after a restart.' },
         { t: 'div', a: { class: 'pb_stats' }, c: [
           stat('Network', 'pb_w_ssid', w.ssid || '–', w.state), stat('Address', 'pb_w_ip', w.ip || '–', w.hostname),
           stat('Signal', 'pb_w_rssi', w.connected ? w.rssi + ' dBm' : '–', w.connected ? 'channel ' + w.channel : ''),
-          stat('Access point', 'pb_w_ap', w.ap.active ? 'on' : 'off', w.ap.active ? w.ap.ssid + ' · ' + w.ap.ip : w.ap_fallback ? 'starts if WiFi fails' : 'fallback off')] },
+          stat('Access point', 'pb_w_ap', w.ap_only ? 'only' : w.ap.active ? 'on' : 'off', w.ap.active ? w.ap.ssid + ' · ' + w.ap.ip : w.ap_fallback ? 'starts if WiFi fails' : 'fallback off')] },
         { t: 'h4', c: w.saved ? 'Join a different network' : 'Join a network' },
+        w.saved ? { t: 'p', a: { class: 'pb_muted' }, c: 'It becomes the saved network in place of "' + w.ssid + '".' } : null,
         { t: 'p', a: { class: 'pb_muted' }, c: 'Changing WiFi from the web needs a password set on the camera (auth set, over USB), or a connection through the camera\'s own access point. Bluetooth setup works too.' },
         { t: 'div', a: { class: 'pb_row' }, c: [
           field('Network', input('pb_w_new', '', { list: 'pb_w_list', placeholder: 'SSID', autocomplete: 'off' })),
@@ -1344,7 +1354,18 @@
           }, w.saved && !w.connected ? '' : 'primary'),
           btn(w.scanning ? 'Scanning…' : 'Scan', function () { T.get('/api/wifi?scan=1').then(function () { setTimeout(function () { T.get('/api/wifi').then(wifiRender); }, 3500); toast('Scanning…'); }, fail); }),
           (w.networks || []).length ? { t: 'span', a: { class: 'pb_muted' }, c: w.networks.length + ' networks seen' } : null
-        ] }
+        ] },
+        { t: 'h4', c: 'Its own network (access point)' },
+        { t: 'p', a: { class: 'pb_muted' }, c: 'Name "' + w.ap.ssid + '", address http://192.168.4.1/ once you have joined it. ' +
+          'Its password was made up when the camera first started: the USB console shows it (wifi status). ' +
+          'Set your own here, on the Connect page or with wifi ap password; it applies at once' + (w.ap.active ? ', and anyone on it (maybe this page) joins again with the new one.' : '.') },
+        { t: 'div', a: { class: 'pb_row' }, c: [
+          field('New access point password', input('pb_w_appass', '', { type: 'password', autocomplete: 'new-password', placeholder: '8-63 characters', minlength: 8, maxlength: 63 })),
+          btn('Set', function () {
+            var pw = val('pb_w_appass');
+            if (pw.length < 8 || pw.length > 63) return toast('8 to 63 characters', 'error');
+            T.post('/api/wifi', { ap_password: pw }).then(function () { toast(w.ap.active ? 'Saved: the access point restarts with it now' : 'Saved: used when the access point starts'); }, fail);
+          })] }
       ]);
     }
     function render(cfg, w) {
