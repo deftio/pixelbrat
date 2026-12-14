@@ -95,7 +95,8 @@ with a test that fails without it. CI runs `make test` only; run `make build` yo
   `docs/js/setup.js` ↔ `docs/reference.html`); JSON shapes (`src/device.cpp`, `src/jobs.cpp`, `src/net.cpp` ↔ the
   mock ↔ the simulator ↔ `docs/js/app.js`); the version (`VERSION` only). `make test` checks most of these.
 - **Dependencies are pinned** and changed deliberately, after checking the publisher, the source repository and
-  the release history. Vendored files keep their licence beside them.
+  the release history. Vendored files keep their licence beside them, and `VENDOR_SHA256SUMS.txt` pins each one:
+  after a deliberate update run `make vendor-sums` (the security tests fail on any unrecorded change).
 - **Do not commit generated files by hand-editing them**: `include/version.h` and `include/web_assets.h` are build
   outputs (ignored); `docs/js/device-data.js` and the reference section are generated but committed.
 

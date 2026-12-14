@@ -3,13 +3,17 @@
 # docs/vendor/. Both are bumped deliberately, after checking the release.
 #
 # GitHub Actions run with repository credentials, so keeping them current is
-# real supply-chain hygiene: proposed quarterly, as one grouped PR.
+# real supply-chain hygiene: proposed at most every other month (the 1st of odd
+# months), as one grouped PR. Vulnerability alerts are on separately (repository
+# settings); they do not open PRs.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "quarterly"
+      interval: "cron"
+      cronjob: "0 6 1 */2 *"
+      timezone: "UTC"
     commit-message:
       prefix: "ci"
     open-pull-requests-limit: 1

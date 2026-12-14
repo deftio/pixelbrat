@@ -143,7 +143,9 @@ function createMock(opts) {
     }
     return url && url.searchParams.get('token') === token();
   }
-  const token = () => password ? crypto.createHash('sha256').update('pixelbrat-stream:mock:' + password).digest('hex').slice(0, 32) : '';
+  // As the firmware: HMAC-SHA256 of the password under a random key that never leaves the camera.
+  const tokenKey = crypto.randomBytes(32);
+  const token = () => password ? crypto.createHmac('sha256', tokenKey).update('pixelbrat-stream:' + password).digest('hex').slice(0, 32) : '';
 
   function send(res, code, body, headers) {
     const isJson = typeof body !== 'string' && !Buffer.isBuffer(body);

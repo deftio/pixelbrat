@@ -17,6 +17,7 @@ struct Settings {
   bool apFallback = true; // start the access point when station WiFi is not available
   bool apOnly = false;    // use only its own network: the saved one stays saved but is not tried
   String authPass;        // web password; empty = no password
+  uint8_t tokenKey[32];   // random, made at first boot, never leaves the camera: keys the stream token (HMAC)
   String board;           // board profile name; empty = the build's default
   bool cors = false;      // send Access-Control-Allow-Origin: * (for other web apps, e.g. Metrobrat)
   bool ntp = false;       // set the clock from pool.ntp.org when online

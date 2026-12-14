@@ -4,7 +4,7 @@ ENVS = xiao-esp32s3-sense esp32s3-eye freenove-esp32s3-cam
 ENV ?= xiao-esp32s3-sense
 HOST ?= pixelbrat.local
 
-.PHONY: help test test-native test-js test-py test-data test-hw build flash monitor serve mock data version release-images size
+.PHONY: help test test-native test-js test-py test-data test-hw build flash monitor serve mock data version release-images size vendor-sums
 
 help:
 	@echo "make test        host tests: C++ core (native), JavaScript, Python, generated data current"
@@ -18,6 +18,7 @@ help:
 	@echo "make version     write VERSION into the README, website, llms.txt (tools/version.py)"
 	@echo "make release-images  dist/: upgrade and full images for every board, licences, SHA-256 sums"
 	@echo "make size        where the firmware's bytes go, by feature (after make build)"
+	@echo "make vendor-sums after a deliberate vendored-code update: rewrite VENDOR_SHA256SUMS.txt"
 
 test: test-data test-native test-js test-py
 
@@ -79,3 +80,7 @@ release-images: build
 
 size:
 	python3 tools/size_report.py $(if $(ENV),--map .pio/build/$(ENV)/firmware.map)
+
+# Vendored third-party code, pinned by SHA-256 (tests/js/security.test.mjs checks it).
+vendor-sums:
+	find docs/vendor lib/bitwrench tests/js/vendor -type f ! -name '.*' | LC_ALL=C sort | xargs shasum -a 256 > VENDOR_SHA256SUMS.txt

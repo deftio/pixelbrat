@@ -46,6 +46,15 @@ The camera's own network made dependable and easy to switch to, firmware from th
 
 ### Repository
 - GitHub topics for finding the project; `main` is protected (CI must pass, no force pushes or deletion).
+- **Security checks:** CodeQL code scanning, Dependabot alerts and private vulnerability reporting turned on
+  (secret scanning with push protection was already on). A new suite, `tests/js/security.test.mjs`, checks that
+  secrets never leave the camera, the cross-site protections, that the website loads only its own scripts, that
+  Actions are pinned, and that vendored files match `VENDOR_SHA256SUMS.txt` (`make vendor-sums`).
+- **Stream token** (the `?token=` in a password-protected stream URL): now an HMAC-SHA256 of the password under a
+  random key the camera makes at first boot and never shares, instead of a plain SHA-256 of the password and the
+  MAC address, so a leaked URL can no longer be brute-forced back to the password. Existing stream URLs change
+  once. Found by CodeQL.
+- Dependabot proposes Actions updates at most every other month; `actions/setup-node` 7.2.0.
 
 ### Credits
 - Written with Claude (Anthropic), working in Claude Code. Reviewed and released by the maintainer.

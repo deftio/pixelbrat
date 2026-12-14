@@ -289,10 +289,12 @@ make test-hw     # a real camera: make test-hw HOST=pixelbrat.local
 |-------|----------------|
 | C++, `pio test -e native` (Unity) | JSON writing and reading, resolutions and quality mapping, safe paths, rate meters, the AVI layout (parsed back) and rollover, motion detection (trigger, cooldown, noise, region), timelapse timing, help, controls, routes, board pins |
 | JavaScript, `node --test` (no npm packages) | Every filter on real pixels; the mock camera answers in the firmware's shapes; every website page (tags, links, assets, sitemap); consistency across C++, JS, Python and docs (routes, commands, Bluetooth UUIDs, version, generated data) |
-| Python, `unittest` | `tools/pixelbrat.py` against the mock camera |
+| Security, `node --test` | Secrets never leave the camera (no API, event, log or Bluetooth value carries a password), constant-time password checks, the Origin check and no framing, no third-party scripts on the website, Actions pinned to commits, vendored files matching their SHA-256 |
+| Python, `unittest` | `tools/pixelbrat.py` and `tools/size_report.py` |
 | Hardware, `make test-hw` | A real camera on the network: info, capabilities, capture, the stream, camera settings, the console, and (with a card) a short recording |
 
-CI runs `make test` on pushes to `main` and on pull requests.
+CI runs `make test` on pushes to `main` and on pull requests. GitHub also runs CodeQL code scanning, secret
+scanning and Dependabot alerts; see [SECURITY.md](SECURITY.md#automated-checks).
 
 ## Development
 

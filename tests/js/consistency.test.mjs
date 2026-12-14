@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const read = f => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
 const ROOT = new URL('../../', import.meta.url).pathname;
+const reEscape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');   // a literal string inside a RegExp
 const join = (...p) => p.join('/').replace(/\/+/g, '/');
 const existsSync = fs.existsSync, readdirSync = fs.readdirSync;
 const D = require('../../docs/js/device-data.js');
@@ -51,7 +52,7 @@ test('the version is the same everywhere, and the changelog has a section for it
   assert.ok(read('README.md').includes(`**Version ${VERSION}**`));
   assert.ok(read('README.md').includes(`badge/version-${VERSION}-`));
   assert.ok(read('.github/ISSUE_TEMPLATE/bug_report.yml').includes(`"Pixelbrat ${VERSION} `));
-  assert.match(read('CHANGELOG.md'), new RegExp(`^## v${VERSION.replace(/\./g, '\\.')} `, 'm'));
+  assert.match(read('CHANGELOG.md'), new RegExp(`^## v${reEscape(VERSION)} `, 'm'));
 });
 
 test('llms.txt is identical in the repository root and on the website', () => {
@@ -63,7 +64,7 @@ test('the bitwrench version is the same in every vendored copy and in `version`'
   const v = read('lib/bitwrench/bitwrench_embedded.h').match(/BITWRENCH_EMBEDDED_VERSION "([^"]+)"/)[1];
   assert.ok(read('docs/vendor/bitwrench.umd.min.js').startsWith(`/*! bitwrench v${v} `));
   assert.ok(read('tests/js/vendor/bitwrench-verify.mjs').includes(`bitwrench-verify v${v}`));
-  assert.match(read('src/cli.cpp'), new RegExp(`"${v.replace(/\./g, '\\.')}"\\);`), 'cmdVersion prints the vendored version');
+  assert.match(read('src/cli.cpp'), new RegExp(`"${reEscape(v)}"\\);`), 'cmdVersion prints the vendored version');
   assert.ok(read('AGENTS.md').includes(`bitwrench/blob/v${v}/`));
 });
 
@@ -90,7 +91,13 @@ test('the camera page loads exactly what embed_web.py embeds', () => {
     assert.ok(embed.includes(`"${m[1].slice(1)}")`), 'embedded: ' + m[1]);
   }
   assert.ok(read('docs/js/app.js').includes("'/img/logo.svg'") && embed.includes('"img/logo.svg")'));
-  assert.ok(!/<script>[^<]/.test(page), 'no inline script (the page has a CSP)');
+  // No inline script (the page has a CSP): every <script> element has a src and no body.
+  const scripts = page.split(/<script\b/i).slice(1);
+  assert.ok(scripts.length > 0);
+  for (const s of scripts) {
+    const tag = s.slice(0, s.indexOf('>')), body = s.slice(s.indexOf('>') + 1, s.toLowerCase().indexOf('</script'));
+    assert.ok(/\ssrc=/.test(tag) && body.trim() === '', 'inline script: <script' + tag + '>');
+  }
 });
 
 test('the filter count quoted in the docs is the real one', () => {

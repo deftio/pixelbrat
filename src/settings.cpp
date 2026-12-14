@@ -86,6 +86,13 @@ void settingsLoad() {
   settings.recFps = prefs.getUChar("recfps", 0);
   settings.bootCount = prefs.getULong("boots", 0) + 1;
   prefs.putULong("boots", settings.bootCount);
+  // The stream token's key: random, made once, never shown. With it the token in a stream URL (which
+  // can leak through history, logs or a shared link) says nothing about the password.
+  if (!prefs.isKey("tokkey") || prefs.getBytesLength("tokkey") != sizeof settings.tokenKey ||
+      prefs.getBytes("tokkey", settings.tokenKey, sizeof settings.tokenKey) != sizeof settings.tokenKey) {
+    esp_fill_random(settings.tokenKey, sizeof settings.tokenKey);
+    prefs.putBytes("tokkey", settings.tokenKey, sizeof settings.tokenKey);
+  }
   if (settings.apPass.length() < 8) {   // first boot: a password of its own for the access point
     settings.apPass = randomPassword();
     prefs.putString("appass", settings.apPass);
@@ -173,6 +180,10 @@ void settingsResetDefaults(bool all) {
     settings.apFallback = true;
     settings.apOnly = false;
     settings.apPass = randomPassword();
+    esp_fill_random(settings.tokenKey, sizeof settings.tokenKey);
+    prefs.begin(NS, false);
+    prefs.putBytes("tokkey", settings.tokenKey, sizeof settings.tokenKey);
+    prefs.end();
     settingsSaveSecrets();
   }
   settingsSave();

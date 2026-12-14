@@ -6,6 +6,7 @@
 #include <WiFi.h>
 #include <esp_wifi.h>
 #include <mbedtls/base64.h>
+#include <mbedtls/md.h>
 #include <mbedtls/sha256.h>
 
 #include <vector>
@@ -358,9 +359,12 @@ void netSettingsChanged() {}
 
 String netStreamToken() {
   if (!settings.authPass.length()) return "";
-  String in = String("pixelbrat-stream:") + WiFi.macAddress() + ":" + settings.authPass;
+  // HMAC-SHA256 under the camera's own random key (settings.tokenKey), not a plain hash of the
+  // password: a leaked token cannot be brute-forced back to the password off the camera.
+  String in = String("pixelbrat-stream:") + settings.authPass;
   uint8_t h[32];
-  mbedtls_sha256((const uint8_t*)in.c_str(), in.length(), h, 0);
+  mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), settings.tokenKey, sizeof settings.tokenKey,
+                  (const uint8_t*)in.c_str(), in.length(), h);
   char hex[33];
   for (int i = 0; i < 16; i++) sprintf(hex + 2 * i, "%02x", h[i]);
   return String(hex);
