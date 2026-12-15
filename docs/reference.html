@@ -27,12 +27,18 @@
 <meta name="twitter:image" content="https://deftio.github.io/pixelbrat/img/og.png">
 <script src="vendor/bitwrench.umd.min.js"></script>
 <script src="site.js"></script>
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@graph": [
+ {"@type": "TechArticle", "name": "Pixelbrat reference", "url": "https://deftio.github.io/pixelbrat/reference.html", "description": "The Pixelbrat HTTP API, event stream, MJPEG stream, console commands, camera controls, resolutions, board pin maps and Bluetooth services.",
+  "isPartOf": {"@type": "WebSite", "name": "Pixelbrat", "url": "https://deftio.github.io/pixelbrat/"}, "about": {"@type": "SoftwareSourceCode", "name": "Pixelbrat", "codeRepository": "https://github.com/deftio/pixelbrat"}, "proficiencyLevel": "Expert"},
+ {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Pixelbrat", "item": "https://deftio.github.io/pixelbrat/"}, {"@type": "ListItem", "position": 2, "name": "Pixelbrat reference", "item": "https://deftio.github.io/pixelbrat/reference.html"}]}]}
+</script>
 </head>
 <body>
 
 <header class="ps_topnav">
   <nav class="ps_topnav_in" aria-label="Main">
-    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.2</span></a>
+    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.3</span></a>
     <div class="ps_tabs">
       <a href="./" class="ps_tab">Home</a>
       <a href="demo.html" class="ps_tab">Demo</a>
@@ -51,7 +57,7 @@
 </header>
 
 <div class="ps_pagehead"><div class="ps_pagehead_in">
-  <h1>Reference</h1>
+  <h1>Pixelbrat reference</h1>
   <p>Every HTTP route, console command, camera control, resolution and board pin map, generated from the firmware's own tables (<code>src/core/*.cpp</code>), so this page matches the code.</p>
   <p class="ps_small" style="margin-top:8px"><a href="#api">HTTP API</a> · <a href="#events">Events</a> · <a href="#stream">Stream</a> · <a href="#commands">Commands</a> · <a href="#controls">Controls</a> · <a href="#resolutions">Resolutions</a> · <a href="#boards">Boards</a> · <a href="#ble">Bluetooth</a></p>
 </div></div>
@@ -424,7 +430,7 @@ board &lt;name&gt;</pre>
 
 <footer class="ps_footer">
   <div class="ps_footer_in">
-    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.2 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
+    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.3 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
     <nav class="ps_footer_links" aria-label="Footer">
       <a href="./">Home</a><a href="demo.html">Demo</a><a href="setup.html">Connect</a><a href="flash.html">Flash</a><a href="api.html">API</a><a href="reference.html">Reference</a><a href="docs.html">Docs</a><a href="https://github.com/deftio/pixelbrat">GitHub</a><a href="llms.txt">llms.txt</a>
     </nav>

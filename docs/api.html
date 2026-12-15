@@ -27,12 +27,18 @@
 <meta name="twitter:image" content="https://deftio.github.io/pixelbrat/img/og.png">
 <script src="vendor/bitwrench.umd.min.js"></script>
 <script src="site.js"></script>
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@graph": [
+ {"@type": "TechArticle", "name": "Pixelbrat API guide", "url": "https://deftio.github.io/pixelbrat/api.html", "description": "How a Pixelbrat camera sends data over each channel: the HTTP JSON API, the MJPEG stream, Server-Sent Events, the WebSocket, USB and Bluetooth consoles, and Bluetooth WiFi setup and photos. Formats, authentication, limits and examples.",
+  "isPartOf": {"@type": "WebSite", "name": "Pixelbrat", "url": "https://deftio.github.io/pixelbrat/"}, "about": {"@type": "SoftwareSourceCode", "name": "Pixelbrat", "codeRepository": "https://github.com/deftio/pixelbrat"}, "proficiencyLevel": "Beginner"},
+ {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Pixelbrat", "item": "https://deftio.github.io/pixelbrat/"}, {"@type": "ListItem", "position": 2, "name": "Pixelbrat API guide", "item": "https://deftio.github.io/pixelbrat/api.html"}]}]}
+</script>
 </head>
 <body>
 
 <header class="ps_topnav">
   <nav class="ps_topnav_in" aria-label="Main">
-    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.2</span></a>
+    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.3</span></a>
     <div class="ps_tabs">
       <a href="./" class="ps_tab">Home</a>
       <a href="demo.html" class="ps_tab">Demo</a>
@@ -51,9 +57,9 @@
 </header>
 
 <div class="ps_pagehead"><div class="ps_pagehead_in">
-  <h1>API guide</h1>
+  <h1>Pixelbrat API guide</h1>
   <p>How to talk to a Pixelbrat camera: which channel carries what, in which format, with which password, and a short working example for each. The <a href="reference.html">reference</a> lists every route, command and Bluetooth UUID; this page explains how they fit together.</p>
-  <p class="ps_small" style="margin-top:8px"><a href="#channels">Channels</a> · <a href="#reach">Reaching it</a> · <a href="#http">HTTP API</a> · <a href="#stream">Stream</a> · <a href="#events">Events</a> · <a href="#ws">Web console</a> · <a href="#usb">USB</a> · <a href="#ble">Bluetooth</a> · <a href="#same">Same task, every channel</a> · <a href="#console">Console</a> · <a href="#security">Security</a></p>
+  <p class="ps_small" style="margin-top:8px"><a href="#channels">Channels</a> · <a href="#reach">Reaching it</a> · <a href="#remote">Using it remotely</a> · <a href="#http">HTTP API</a> · <a href="#stream">Stream</a> · <a href="#events">Events</a> · <a href="#ws">Web console</a> · <a href="#usb">USB</a> · <a href="#ble">Bluetooth</a> · <a href="#same">Same task, every channel</a> · <a href="#console">Console</a> · <a href="#security">Security</a></p>
 </div></div>
 
 <main class="ps_main">
@@ -147,6 +153,34 @@
       </tbody>
     </table>
     <p class="ps_small ps_muted">The access point starts when no WiFi is saved, when the saved network has been out of reach for 20 seconds, or on <code>wifi ap on</code> / <code>wifi ap only</code>. See <a href="reference.html#cmd-wifi"><code>wifi</code> in the reference</a>.</p>
+  </div>
+</section>
+
+<section id="remote" class="ps_card" aria-labelledby="remote-h">
+  <div class="ps_card_head"><h2 id="remote-h">Using it remotely</h2></div>
+  <div class="ps_card_body">
+    <p>Everything the web app does, your own code can do: it uses only the public API below. Three common cases:</p>
+    <h3>From a script or another computer on your network</h3>
+    <p>Talk to the camera directly. No <code>Origin</code> header means no cross-site rules; add <code>-u :&lt;password&gt;</code> (curl) or <code>--password</code> (Python) once a web password is set.</p>
+    <pre>curl -s http://pixelbrat.local/api/info                     # name, firmware, board, sensor
+curl -s -o shot.jpg http://pixelbrat.local/capture          # a photo
+curl -s -H 'Content-Type: application/json' -d '{"action":"start","interval_ms":60000}' \
+     http://pixelbrat.local/api/timelapse                   # a photo a minute, to the SD card
+curl -s 'http://pixelbrat.local/api/files?path=/timelapse'  # what is on the card
+curl -s -N http://pixelbrat.local/api/events                # live events (Server-Sent Events)
+
+python3 tools/pixelbrat.py pixelbrat.local timelapse --interval 60
+python3 tools/pixelbrat.py pixelbrat.local ls /timelapse</pre>
+    <p class="ps_small ps_muted">Folder names come from <code>GET /api/files</code>; the <a href="reference.html#api">reference</a> lists every route and parameter, and <code>GET /api</code> on the camera lists them too.</p>
+    <h3>From your own web page</h3>
+    <p>Turn CORS on (<a href="#http">HTTP API, below</a>), then <code>fetch()</code> the API. A page served over <code>https://</code>, such as this website, cannot call a camera's <code>http://</code> address: browsers block mixed content. Serve your page over <code>http://</code> on your network, or from a small server beside the cameras. That is also why this website reaches cameras only over Bluetooth and USB, and sends you to the camera's own address for the web app.</p>
+    <h3>From outside your network</h3>
+    <p>The camera speaks plain HTTP and is meant for a local network. <b>Do not forward ports 80 or 81 on your router to it.</b> Instead:</p>
+    <ul>
+      <li><b>A VPN into your network</b> (WireGuard on the router, or a mesh VPN on any always-on computer at home acting as a subnet router). Then use the camera's local address as if you were home. <code>.local</code> names usually do not cross a VPN: use the IP address (<code>wifi status</code> prints it).</li>
+      <li><b>A reverse proxy with HTTPS and its own login</b> on a computer at home, for scripts that use the HTTP API and <code>/capture</code>. The web app also opens the stream on port 81 of the same host, so for the full app a VPN is simpler.</li>
+      <li>Set a web password either way (<code>auth set</code>), so a device that reaches your network cannot change the camera.</li>
+    </ul>
   </div>
 </section>
 
@@ -373,7 +407,7 @@ pixelbrat&gt; </pre>
 
 <footer class="ps_footer">
   <div class="ps_footer_in">
-    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.2 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
+    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.3 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
     <nav class="ps_footer_links" aria-label="Footer">
       <a href="./">Home</a><a href="demo.html">Demo</a><a href="setup.html">Connect</a><a href="flash.html">Flash</a><a href="api.html">API</a><a href="reference.html">Reference</a><a href="docs.html">Docs</a><a href="https://github.com/deftio/pixelbrat">GitHub</a><a href="llms.txt">llms.txt</a>
     </nav>

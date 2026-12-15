@@ -4,6 +4,23 @@ All notable changes to Pixelbrat are listed here. Versions match git tags and
 [GitHub releases](https://github.com/deftio/pixelbrat/releases); the camera reports its version in `info`,
 `GET /api/info` and the web app.
 
+## v0.1.3 (unreleased)
+
+Search engines and remote use.
+
+### Website
+- **Using it remotely** (API guide): scripts and other computers on your network (curl and Python examples),
+  your own web page (CORS, and why an `https://` page cannot reach a camera's `http://` address), and outside
+  your network (a VPN, or a reverse proxy with HTTPS; never port forwarding).
+- Search: the sitemap lists every page (the Flash page was missing) with dates and priorities; every inner page
+  carries structured data (what it is, and a breadcrumb); headings name the product; the demo has a heading
+  and a fuller no-JavaScript description.
+- The website test now checks every page in `docs/`, not a fixed list, plus Open Graph, Twitter, canonical
+  URLs, one `h1` per page, and that the sitemap lists exactly the indexable pages.
+
+### Credits
+Written with Claude (Anthropic), working in Claude Code. Reviewed and released by the maintainer.
+
 ## v0.1.2 (unreleased)
 
 A guide to every channel the camera talks over, web pages built with bitwrench alone, and a tighter stream token.

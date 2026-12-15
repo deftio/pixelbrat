@@ -50,6 +50,8 @@
     ':focus-visible': { outline: '2px solid var(--ps-accent)', outlineOffset: '2px' },
     '.ps_muted': { color: 'var(--ps-muted)' },
     '.ps_small': { fontSize: '13px' },
+    // Read by screen readers and search engines, not shown (the demo's heading).
+    '.ps_sr': { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' },
 
     // ---- top bar ----
     '.ps_topnav': { position: 'sticky', top: 0, zIndex: 20, background: '#0a0e1a', borderBottom: '1px solid rgba(255,255,255,.07)' },

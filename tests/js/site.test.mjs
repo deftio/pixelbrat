@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 const DOCS = new URL('../../docs/', import.meta.url).pathname;
 const read = f => fs.readFileSync(path.join(DOCS, f), 'utf8');
-const PAGES = ['index.html', 'demo.html', 'setup.html', 'reference.html', 'docs.html', '404.html'];
+// Every page in docs/, so a new page cannot miss these checks (flash and api once did).
+const PAGES = fs.readdirSync(DOCS).filter(f => f.endsWith('.html')).sort();
 const VERSION = fs.readFileSync(new URL('../../VERSION', import.meta.url), 'utf8').trim();
 
 for (const page of PAGES) {
@@ -25,7 +26,15 @@ for (const page of PAGES) {
     if (page !== 'demo.html') assert.ok(h.includes(`Pixelbrat v${VERSION} ·`), 'version in the footer');
     assert.ok(h.includes('<script src="vendor/bitwrench.umd.min.js"></script>\n<script src="site.js"></script>'));
     if (page !== '404.html') assert.ok(/class="ps_tab ps_active" aria-current="page"/.test(h), 'active tab');
-    assert.equal((h.match(/<h1[ >]/g) || []).length <= 1, true, 'at most one h1');
+    assert.equal((h.match(/<h1[ >]/g) || []).length, 1, 'exactly one h1');
+    if (page !== '404.html') {
+      for (const k of ['og:title', 'og:description', 'og:url', 'og:type']) assert.match(h, new RegExp(`<meta property="${k}" content="[^"]+">`), k);
+      for (const k of ['twitter:card', 'twitter:title', 'twitter:description']) assert.match(h, new RegExp(`<meta name="${k}" content="[^"]+">`), k);
+      const canon = h.match(/<link rel="canonical" href="([^"]+)">/)[1];
+      assert.equal(h.match(/<meta property="og:url" content="([^"]+)">/)[1], canon, 'og:url is the canonical URL');
+      assert.equal(canon, 'https://deftio.github.io/pixelbrat/' + (page === 'index.html' ? '' : page), 'canonical is this page');
+      assert.ok(/application\/ld\+json/.test(h), 'structured data');
+    }
   });
 
   test(`${page}: every local link, script and image exists`, () => {
@@ -46,7 +55,10 @@ test('no page loads a third-party script', () => {
 
 test('sitemap lists every indexable page, and robots.txt points to it', () => {
   const s = read('sitemap.xml');
-  for (const p of PAGES.filter(p => p !== '404.html')) assert.ok(s.includes('https://deftio.github.io/pixelbrat/' + (p === 'index.html' ? '' : p) + '</loc>'), p);
+  const listed = [...s.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]).sort();
+  const want = PAGES.filter(p => p !== '404.html').map(p => 'https://deftio.github.io/pixelbrat/' + (p === 'index.html' ? '' : p)).sort();
+  assert.deepEqual(listed, want, 'the sitemap lists exactly the indexable pages');
+  assert.ok(!s.includes('404'), 'the 404 page is not in the sitemap');
   assert.match(read('robots.txt'), /Sitemap: https:\/\/deftio\.github\.io\/pixelbrat\/sitemap\.xml/);
   assert.match(read('404.html'), /noindex/);
 });
@@ -57,7 +69,11 @@ test('manifest icons and images exist', () => {
   for (const f of ['img/og.png', 'img/screenshot.png', 'img/apple-touch-icon.png', 'img/logo.svg', '.nojekyll']) assert.ok(fs.existsSync(path.join(DOCS, f)), f);
 });
 
-test('JSON-LD on the home page parses and carries the version', () => {
+test('JSON-LD parses on every page; the home page carries the version', () => {
+  for (const page of PAGES) for (const m of read(page).matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
+    const j = JSON.parse(m[1]);
+    if (page !== 'index.html') assert.equal(j['@graph'][0].url, 'https://deftio.github.io/pixelbrat/' + page, page);
+  }
   for (const m of read('index.html').matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
     const j = JSON.parse(m[1]);
     assert.equal(j.version, VERSION);

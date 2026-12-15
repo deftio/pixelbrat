@@ -30,12 +30,18 @@
 <script src="js/blephoto.js"></script>
 <script src="js/term.js"></script>
 <script src="js/setup.js"></script>
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@graph": [
+ {"@type": "WebApplication", "name": "Connect to a Pixelbrat camera", "url": "https://deftio.github.io/pixelbrat/setup.html", "description": "Connect to a Pixelbrat ESP32-S3 camera from the browser over Web Bluetooth: put it on WiFi, take photos without a network, use its console, then open its own web app on your network.",
+  "isPartOf": {"@type": "WebSite", "name": "Pixelbrat", "url": "https://deftio.github.io/pixelbrat/"}, "about": {"@type": "SoftwareSourceCode", "name": "Pixelbrat", "codeRepository": "https://github.com/deftio/pixelbrat"}, "applicationCategory": "UtilitiesApplication", "operatingSystem": "Any (Chrome or Edge for Bluetooth and USB)", "offers": {"@type": "Offer", "price": "0"}},
+ {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Pixelbrat", "item": "https://deftio.github.io/pixelbrat/"}, {"@type": "ListItem", "position": 2, "name": "Connect to a Pixelbrat camera", "item": "https://deftio.github.io/pixelbrat/setup.html"}]}]}
+</script>
 </head>
 <body>
 
 <header class="ps_topnav">
   <nav class="ps_topnav_in" aria-label="Main">
-    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.2</span></a>
+    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.3</span></a>
     <div class="ps_tabs">
       <a href="./" class="ps_tab">Home</a>
       <a href="demo.html" class="ps_tab">Demo</a>
@@ -54,7 +60,7 @@
 </header>
 
 <div class="ps_pagehead"><div class="ps_pagehead_in">
-  <h1>Connect</h1>
+  <h1>Connect to a Pixelbrat camera</h1>
   <p>Reach a real Pixelbrat from this page over Bluetooth: put it on WiFi, take photos, use its console. Then open its own web app on your network. Nothing leaves your browser except to the camera.</p>
 </div></div>
 
@@ -152,7 +158,7 @@ wifi status</pre>
 
 <footer class="ps_footer">
   <div class="ps_footer_in">
-    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.2 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
+    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.3 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
     <nav class="ps_footer_links" aria-label="Footer">
       <a href="./">Home</a><a href="demo.html">Demo</a><a href="setup.html">Connect</a><a href="flash.html">Flash</a><a href="api.html">API</a><a href="reference.html">Reference</a><a href="docs.html">Docs</a><a href="https://github.com/deftio/pixelbrat">GitHub</a><a href="llms.txt">llms.txt</a>
     </nav>
