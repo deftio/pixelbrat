@@ -42,7 +42,10 @@ function createMock(opts) {
   const MAX = D.resolutions.find(r => r.name === 'UXGA').index;   // an OV2640
   const sse = new Set(), viewers = new Set();
   const uptime = () => Math.floor((Date.now() - boot) / 1000);
-  const now = () => st.epoch === null ? null : Math.floor(st.epoch + (Date.now() - st.epochAt) / 1000);
+  const nowMs = () => st.epoch === null ? null : Math.round(st.epoch * 1000 + Date.now() - st.epochAt);
+  const now = () => st.epoch === null ? null : Math.floor(nowMs() / 1000);
+  // Other cameras this one 'finds' by mDNS (opts.peers: [{name, ip, port, ...}]), for multi-camera clients.
+  const peers = (opts.peers || []).map(p => Object.assign({ host: p.name + '.local', port: 80, fw: D.version || '', board: 'xiao-esp32s3-sense', sensor: 'OV2640', stream: 81 }, p));
   const frame = () => frames[st.seq++ % frames.length];
   const TOTAL = 31914983424;
   const used = () => [...st.files.values()].reduce((a, f) => a + f.data.length, 0);
@@ -70,7 +73,8 @@ function createMock(opts) {
       limit_s: r.limit || 0, fps: r.fps || 0, skipped: 0, files: r.path ? 1 : 0, format: 'avi-mjpeg', storage: true }; };
   const tlJson = () => { const t = st.timelapse || st.lastTimelapse || {};
     return { active: !!st.timelapse, dir: t.dir || '', shots: t.shots || 0, skipped: 0, next_in_ms: st.timelapse ? Math.max(0, t.next - Date.now()) : 0,
-      elapsed_s: t.start ? Math.floor(((t.end || Date.now()) - t.start) / 1000) : 0, interval_ms: t.interval_ms || 5000, count: t.count || 0, duration_s: t.duration_s || 0, storage: true }; };
+      elapsed_s: t.start && Date.now() > t.start ? Math.floor(((t.end || Date.now()) - t.start) / 1000) : 0, interval_ms: t.interval_ms || 5000, count: t.count || 0, duration_s: t.duration_s || 0,
+      align: !!t.align, first_at_ms: t.first_at_ms || 0, storage: true }; };
   const motionJson = () => Object.assign({}, st.motion, { score: st.motion.enabled ? 0.004 : 0, active: false, last_event_ago_s: 0, checked: st.motion.enabled ? st.seq : 0,
     decode_ms: 4, last_file: '', storage: true });
   const status = () => ({ name: st.name, uptime_s: uptime(), time: now(),
@@ -205,8 +209,8 @@ function createMock(opts) {
       }
       case 'GET /capture': {
         const f = frame();
-        const h = { 'Content-Type': 'image/jpeg', 'X-Frame-Seq': String(st.seq), 'X-Timestamp': (Date.now() / 1000).toFixed(6), 'X-Frame-Size': url.searchParams.get('still') === '0' ? `${st.res.w}x${st.res.h}` : `${st.still.w}x${st.still.h}`,
-          'Access-Control-Expose-Headers': 'X-Frame-Seq, X-Timestamp, X-Frame-Size, X-Saved-Path, X-Save-Error' };
+        const h = { 'Content-Type': 'image/jpeg', 'X-Frame-Seq': String(st.seq), 'X-Timestamp': (Date.now() / 1000).toFixed(6), ...(nowMs() === null ? {} : { 'X-Epoch-Ms': String(nowMs()) }), 'X-Frame-Size': url.searchParams.get('still') === '0' ? `${st.res.w}x${st.res.h}` : `${st.still.w}x${st.still.h}`,
+          'Access-Control-Expose-Headers': 'X-Frame-Seq, X-Timestamp, X-Epoch-Ms, X-Frame-Size, X-Saved-Path, X-Save-Error' };
         if (url.searchParams.get('save') === '1') { const sp = '/photos/' + stamp() + '-' + st.seq + '.jpg'; save(sp, f); h['X-Saved-Path'] = sp; }
         return send(res, 200, f, h);
       }
@@ -234,8 +238,20 @@ function createMock(opts) {
       case 'GET /api/timelapse': return send(res, 200, tlJson());
       case 'POST /api/timelapse':
         if (j.action === 'start' && !st.timelapse) {
-          const t = st.timelapse = { dir: '/timelapse/' + stamp(), interval_ms: Math.max(200, +j.interval_ms || 5000), count: +j.count || 0, duration_s: +j.duration_s || 0, start: Date.now(), shots: 0 };
-          st.dirs.add(t.dir); t.next = Date.now();
+          const iv = Math.max(200, +j.interval_ms || 5000);
+          let delay = 0, n = null;   // as the firmware's timelapseFirstDelay
+          if (j.at_ms || j.align) {
+            n = nowMs();
+            if (n === null || n < 1704067200000) return err(res, 409, 'clock not set: POST /api/time or time ntp on');
+            if (j.at_ms) {
+              delay = j.at_ms - n;
+              if (delay < 0) return err(res, 409, 'at_ms is in the past');
+              if (delay > 86400000) return err(res, 409, 'at_ms is more than 24 h ahead');
+            } else delay = (iv - n % iv) % iv;
+          }
+          const t = st.timelapse = { dir: '/timelapse/' + stamp(), interval_ms: iv, count: +j.count || 0, duration_s: +j.duration_s || 0, start: Date.now() + delay, shots: 0,
+            align: !!j.align && !j.at_ms, first_at_ms: j.at_ms || j.align ? n + delay : 0 };
+          st.dirs.add(t.dir); t.next = t.start;
           t.timer = setInterval(() => { if (Date.now() < t.next) return; t.shots++; save(`${t.dir}/frame_${String(t.shots).padStart(5, '0')}.jpg`, frame()); t.next += t.interval_ms; publish('timelapse', tlJson()); }, 50);
         } else if (j.action === 'stop' && st.timelapse) { clearInterval(st.timelapse.timer); st.timelapse.end = Date.now(); st.lastTimelapse = st.timelapse; st.timelapse = null; }
         return ok('timelapse', tlJson());
@@ -254,6 +270,8 @@ function createMock(opts) {
         if (j.cors !== undefined) st.cors = !!j.cors;
         if (j.ntp !== undefined) st.ntp = !!j.ntp;
         return ok('config', config());
+      case 'GET /api/time': { const n = nowMs(); return send(res, 200, { set: n !== null && n >= 1704067200000, epoch_ms: n, uptime_ms: Date.now() - boot, ntp: st.ntp }); }
+      case 'GET /api/peers': return send(res, 200, { peers, age_ms: 1000, scanning: false });
       case 'POST /api/time':
         if (typeof j.epoch_ms !== 'number') return err(res, 400, 'send {"epoch_ms": <milliseconds since 1970>}');
         st.epoch = j.epoch_ms / 1000; st.epochAt = Date.now();
@@ -328,6 +346,8 @@ function createMock(opts) {
 module.exports = { createMock };
 
 if (require.main === module) {
-  const mock = createMock({ port: arg('port', 8080), streamPort: arg('stream-port', 8081), password: arg('password', '') });
+  // --peers name=ip[:port],...  pretend to find these cameras by mDNS (GET /api/peers)
+  const peers = arg('peers', '').split(',').filter(Boolean).map(x => { const [name, addr] = x.split('='); const [ip, port] = (addr || '').split(':'); return { name, ip, port: +port || 80 }; });
+  const mock = createMock({ port: arg('port', 8080), streamPort: arg('stream-port', 8081), password: arg('password', ''), peers });
   mock.listen().then(a => console.log(`mock Pixelbrat at http://127.0.0.1:${a.port}/  (stream on port ${a.streamPort}; Ctrl-C to stop)`));
 }

@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en" class="bw_theme_alt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="robots" content="noindex">
+<title>Pixelbrat hub</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<style>html,body{margin:0;background:#0b1020;color:#e6edf7;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}#boot{padding:2.5rem;opacity:.7}</style>
+</head>
+<body>
+<!-- The Pixelbrat hub's multiview page (tools/hub/hub.js). It talks only to the hub, which talks to
+     the cameras: /hub/api/... for actions on every camera, /cam/<key>/... for one camera's own API. -->
+<div id="ph_app"><p id="boot">Loading the Pixelbrat hub&hellip;</p></div>
+<noscript><p style="padding:2rem">The hub's page needs JavaScript. Its API works without it: <a href="/hub/api/cameras" style="color:#22d3ee">/hub/api/cameras</a>.</p></noscript>
+<script src="/bitwrench.js"></script>
+<script src="/hub.js"></script>
+</body>
+</html>

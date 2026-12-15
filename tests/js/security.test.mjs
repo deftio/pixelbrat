@@ -82,13 +82,13 @@ test('other web sites cannot drive the camera: Origin check, no framing, CORS of
 });
 
 test('the website runs only code it ships: no third-party scripts, no eval', () => {
-  for (const f of list('docs', '.html')) {
+  for (const f of [...list('docs', '.html'), 'tools/hub/index.html']) {
     for (const m of read(f).matchAll(/<script[^>]*\ssrc="([^"]+)"/g))
       assert.ok(!/^(https?:)?\/\//.test(m[1]), f + ' loads a script from elsewhere: ' + m[1]);
     for (const m of read(f).matchAll(/<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g))
       assert.ok(!/^(https?:)?\/\//.test(m[1]), f + ' loads a stylesheet from elsewhere: ' + m[1]);
   }
-  for (const f of [...list('docs/js', '.js'), 'docs/site.js', 'web/index.html']) {
+  for (const f of [...list('docs/js', '.js'), 'docs/site.js', 'web/index.html', 'tools/hub/hub.js']) {
     const s = read(f);
     assert.doesNotMatch(s, /\beval\(|new Function\(|document\.write\(/, f);
     // Markup from strings only where it is our own README, rendered by quikdown.

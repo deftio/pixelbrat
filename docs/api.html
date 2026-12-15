@@ -38,7 +38,7 @@
 
 <header class="ps_topnav">
   <nav class="ps_topnav_in" aria-label="Main">
-    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.3</span></a>
+    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.4</span></a>
     <div class="ps_tabs">
       <a href="./" class="ps_tab">Home</a>
       <a href="demo.html" class="ps_tab">Demo</a>
@@ -59,7 +59,7 @@
 <div class="ps_pagehead"><div class="ps_pagehead_in">
   <h1>Pixelbrat API guide</h1>
   <p>How to talk to a Pixelbrat camera: which channel carries what, in which format, with which password, and a short working example for each. The <a href="reference.html">reference</a> lists every route, command and Bluetooth UUID; this page explains how they fit together.</p>
-  <p class="ps_small" style="margin-top:8px"><a href="#channels">Channels</a> · <a href="#reach">Reaching it</a> · <a href="#remote">Using it remotely</a> · <a href="#http">HTTP API</a> · <a href="#stream">Stream</a> · <a href="#events">Events</a> · <a href="#ws">Web console</a> · <a href="#usb">USB</a> · <a href="#ble">Bluetooth</a> · <a href="#same">Same task, every channel</a> · <a href="#console">Console</a> · <a href="#security">Security</a></p>
+  <p class="ps_small" style="margin-top:8px"><a href="#channels">Channels</a> · <a href="#reach">Reaching it</a> · <a href="#remote">Using it remotely</a> · <a href="#http">HTTP API</a> · <a href="#stream">Stream</a> · <a href="#events">Events</a> · <a href="#ws">Web console</a> · <a href="#multi">Several cameras</a> · <a href="#hub">Hub</a> · <a href="#usb">USB</a> · <a href="#ble">Bluetooth</a> · <a href="#same">Same task, every channel</a> · <a href="#console">Console</a> · <a href="#security">Security</a></p>
 </div></div>
 
 <main class="ps_main">
@@ -294,6 +294,50 @@ python3 tools/pixelbrat.py pixelbrat.local cli "cam controls"</pre>
   </div>
 </section>
 
+<section id="multi" class="ps_card" aria-labelledby="multi-h">
+  <div class="ps_card_head"><h2 id="multi-h">Several cameras</h2></div>
+  <div class="ps_card_body">
+    <p>Each camera stays independent; these pieces let a client use several together.</p>
+    <h3>Finding each other</h3>
+    <p>Every camera on a WiFi network advertises <code>_pixelbrat._tcp</code> by mDNS. <code>GET /api/peers</code> (console: <code>peers</code>) lists the others it finds:</p>
+    <pre>curl -s http://pixelbrat.local/api/peers
+{"peers": [{"name": "pixelbrat-2", "host": "pixelbrat-2.local", "ip": "192.168.1.41", "port": 80,
+            "fw": "0.1.4", "board": "xiao-esp32s3-sense", "sensor": "OV3660", "stream": 81}],
+ "age_ms": 4200, "scanning": false}</pre>
+    <p class="ps_small ps_muted">The answer is the last look, at once; a look older than 30 s starts a new one in the background (<code>"scanning": true</code>), so ask again a few seconds later. Cameras on their own access point find none. The web app's <b>Cameras</b> view shows them side by side with their live pictures.</p>
+    <h3>One clock</h3>
+    <p>To shoot together, cameras need the same time. <code>GET /api/time</code> reads a camera's clock (<code>{"set", "epoch_ms", "uptime_ms", "ntp"}</code>); <code>POST /api/time {"epoch_ms": …}</code> sets it. A client measures each camera's offset as <code>epoch_ms − (sent + received) / 2</code>, keeps the best of a few tries, and sets the clocks that are off. On a home network that brings them within some tens of milliseconds. NTP (<code>time ntp on</code>) works too, if the cameras may reach the internet.</p>
+    <h3>Photos at the same moment</h3>
+    <ul>
+      <li><b>Timelapse in step:</b> <code>POST /api/timelapse {"action": "start", "interval_ms": 10000, "align": true}</code> takes the first photo at the next whole multiple of the interval on the clock, so every camera started this way shoots at the same instants. Console: <code>timelapse start 10000 0 0 align</code>.</li>
+      <li><b>At a set time:</b> <code>"at_ms": &lt;epoch ms&gt;</code> instead (up to 24 h ahead). With <code>"count": 1</code> that is one photo from every camera at once.</li>
+      <li>Both need the clock set (<code>409</code> otherwise). Until the first photo, <code>next_in_ms</code> counts down and <code>first_at_ms</code> gives the planned time.</li>
+      <li><code>/capture</code> adds <code>X-Epoch-Ms</code>, the frame's time on the clock, so photos from several cameras can be lined up afterwards.</li>
+    </ul>
+    <p class="ps_small ps_muted">How close the photos land depends on the clocks and on each sensor's exposure; expect tens of milliseconds, not frame-exact sync. A browser page can <i>show</i> other cameras (an image needs no CORS), but a camera refuses a browser's <code>POST</code> from another camera's page; controlling several together is for a script or <a href="#hub">the hub</a>.</p>
+  </div>
+</section>
+
+<section id="hub" class="ps_card" aria-labelledby="hub-h">
+  <div class="ps_card_head"><h2 id="hub-h">Many cameras: the hub</h2></div>
+  <div class="ps_card_body">
+    <p>Every camera answers on its own address with its own password. To use several at once, run the hub, <code>tools/hub/pixelbrat_hub.py</code>, on a computer at home (a Raspberry Pi left running is ideal). It is a client of the API on this page, written in Python with only the standard library, and a worked example of the multi-camera routes:</p>
+    <ul>
+      <li><b>Finding cameras:</b> mDNS (<code>_pixelbrat._tcp</code>, with <code>fw</code>, <code>board</code>, <code>sensor</code> and <code>stream</code> in the TXT record), a config file, and each camera's <code>GET /api/peers</code>.</li>
+      <li><b>Clocks:</b> <code>GET /api/time</code> a few times; the offset is the camera's <code>epoch_ms</code> minus the midpoint of the request, taken from the shortest round trip (accurate to half of it). Then <code>POST /api/time</code> with the computer's time plus half that round trip, and measure again.</li>
+      <li><b>Photos on the same instants:</b> after a sync, <code>POST /api/timelapse</code> with the same <code>interval_ms</code> and <code>"align": true</code> to every camera (or the same <code>at_ms</code>). <code>GET /capture</code>'s <code>X-Epoch-Ms</code> shows how close they came.</li>
+      <li><b>Settings:</b> <code>GET /api/camera</code> from one camera, <code>POST /api/camera</code> to the others with the values that differ and the controls they have.</li>
+      <li><b>Files:</b> <code>GET /api/files</code> page by page, <code>GET /files/&lt;path&gt;</code> for what is missing locally or a different size.</li>
+    </ul>
+    <p>Its page at <code>http://&lt;computer&gt;:8090/</code> shows every camera's picture and state, with buttons for all of the above. The hub proxies each camera under its own address (<code>/cam/&lt;name&gt;/api/…</code>, <code>/cam/&lt;name&gt;/stream</code>) and adds the camera's password itself, so the browser needs no password, token or CORS. It opens one stream per camera and shares it among viewers, which matters because a camera serves at most four.</p>
+    <pre>python3 tools/hub/pixelbrat_hub.py list                      # what it finds
+python3 tools/hub/pixelbrat_hub.py serve                     # http://127.0.0.1:8090/
+python3 tools/hub/pixelbrat_hub.py timelapse start --interval 10
+python3 tools/hub/pixelbrat_hub.py pull --every 30           # mirror the SD cards</pre>
+    <p><b>Security:</b> the hub holds your cameras' passwords, so whoever opens its page controls them. It listens only on its own computer unless started with <code>--listen 0.0.0.0</code>, and then requires a hub password (<code>PIXELBRAT_HUB_PASSWORD</code>) unless you pass <code>--no-auth</code>. Like the camera, it refuses changes from other sites (Origin check, JSON only), and it refuses unknown <code>Host</code> names. Plain HTTP: keep it at home and use a VPN from outside. Bluetooth photos and WiFi setup from the hub need the optional <code>bleak</code> package. See <a href="https://github.com/deftio/pixelbrat/tree/main/tools/hub">tools/hub/README.md</a>.</p>
+  </div>
+</section>
+
 <section id="usb" class="ps_card" aria-labelledby="usb-h">
   <div class="ps_card_head"><h2 id="usb-h">USB serial console</h2></div>
   <div class="ps_card_body">
@@ -407,7 +451,7 @@ pixelbrat&gt; </pre>
 
 <footer class="ps_footer">
   <div class="ps_footer_in">
-    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.3 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
+    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.4 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
     <nav class="ps_footer_links" aria-label="Footer">
       <a href="./">Home</a><a href="demo.html">Demo</a><a href="setup.html">Connect</a><a href="flash.html">Flash</a><a href="api.html">API</a><a href="reference.html">Reference</a><a href="docs.html">Docs</a><a href="https://github.com/deftio/pixelbrat">GitHub</a><a href="llms.txt">llms.txt</a>
     </nav>

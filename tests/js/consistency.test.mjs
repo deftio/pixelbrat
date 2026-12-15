@@ -25,13 +25,17 @@ test('every console command has help, and every top-level help topic is a comman
   }
 });
 
+// The Connect page's Bluetooth code: setup.js (one camera), blecam.js (UUIDs, filter, status
+// wording, a link per camera, shared with multicam.js) and blephoto.js (the photo exchange).
+const connectPage = () => ['docs/js/setup.js', 'docs/js/blecam.js', 'docs/js/blephoto.js', 'docs/js/multicam.js'].map(read).join('\n');
+
 test('Bluetooth UUIDs agree: firmware, Connect page, reference', () => {
-  const ble = read('src/ble.cpp'), setup = read('docs/js/setup.js'), ref = read('docs/reference.html');
+  const ble = read('src/ble.cpp'), setup = connectPage(), ref = read('docs/reference.html');
   const uuids = [...ble.matchAll(/#define \w+\s+"([0-9a-f-]{36})"/g)].map(m => m[1]);
   assert.equal(uuids.length, 13);
   const ours = uuids.filter(u => u.startsWith('b7e1'));
   assert.equal(ours.length, 10);
-  // setup.js builds ours as 'b7e1000' + n + the shared tail, n = 1..9, a
+  // blecam.js builds ours as 'b7e1000' + n + the shared tail, n = 1..9, a
   assert.ok(setup.includes("'b7e1000' + n + '-3c4d-4e8a-9f21-7069786c6272'"));
   for (const u of ours) {
     assert.equal(u.slice(8), '-3c4d-4e8a-9f21-7069786c6272');
@@ -42,7 +46,10 @@ test('Bluetooth UUIDs agree: firmware, Connect page, reference', () => {
   for (const u of uuids.filter(u => u.startsWith('6e4'))) { assert.ok(setup.includes(u), 'setup.js has ' + u); assert.ok(ref.includes(u), 'reference has ' + u); }
   // the commands the Connect page writes are the ones the firmware accepts
   for (const c of ['connect', 'forget', 'scan']) { assert.ok(ble.includes(`v == "${c}"`)); assert.ok(setup.includes(`'${c}'`)); }
-  for (const c of ['snap', 'resend ', 'auth ']) assert.ok(setup.includes(`'${c}`), 'setup.js sends ' + c);
+  for (const c of ['snap', 'resend ', 'auth ']) assert.ok(setup.includes(`'${c}`), 'the Connect page sends ' + c);
+  // Both sections of the page pick cameras with the same filter, and setup.js keeps its own copy of nothing.
+  assert.ok(!/'b7e1000|6e40000/.test(read('docs/js/setup.js') + read('docs/js/multicam.js')), 'UUIDs live in blecam.js only');
+  for (const f of ['docs/js/setup.js', 'docs/js/multicam.js']) assert.ok(read(f).includes('requestDevice(B.request())'), f + ' uses the shared filter');
 });
 
 test('the version is the same everywhere, and the changelog has a section for it', () => {
@@ -126,7 +133,7 @@ test('nothing claims exFAT cards work (the framework builds FatFs with FF_FS_EXF
 });
 
 test('the camera details the Connect page shows are the ones the Bluetooth status sends', () => {
-  const ble = read('src/ble.cpp'), setup = read('docs/js/setup.js'), ref = read('docs/reference.html');
+  const ble = read('src/ble.cpp'), setup = connectPage(), ref = read('docs/reference.html');
   for (const k of ['board', 'res', 'video', 'max', 'fps', 'target', 'idle', 'viewers', 'sent']) {
     assert.match(ble, new RegExp('kv(Real)?\\("' + k + '"'), 'ble.cpp sends ' + k);
     assert.match(setup, new RegExp('s\\.' + k + '\\b'), 'setup.js reads ' + k);
@@ -328,7 +335,7 @@ test('a change to the firmware or the web app comes with a new version', (t) => 
 // updating. addEventListener stays for what is not a page element: the event stream, Bluetooth,
 // and page-level events (load, leave, resize).
 test('the web code uses bitwrench for the page, not direct DOM calls', () => {
-  const files = ['docs/js/app.js', 'docs/js/setup.js', 'docs/js/flash.js', 'docs/js/term.js', 'docs/js/sim.js', 'docs/js/docs.js', 'docs/site.js'];
+  const files = ['docs/js/app.js', 'docs/js/setup.js', 'docs/js/blecam.js', 'docs/js/blephoto.js', 'docs/js/multicam.js', 'docs/js/flash.js', 'docs/js/term.js', 'docs/js/sim.js', 'docs/js/docs.js', 'docs/site.js', 'tools/hub/hub.js'];
   const banned = /getElementById|querySelector|createElement|\.textContent\s*=|\.className\s*=|classList\.|appendChild|insertBefore|removeChild|\.style\.\w+\s*=|innerHTML|(?<!bw\.)\$\(['"]/;
   const okListen = /(es|dev|chars\.status|ph\.info|ph\.data|tx)\.addEventListener|addEventListener\('(DOMContentLoaded|beforeunload|resize)'/;
   for (const f of files) {

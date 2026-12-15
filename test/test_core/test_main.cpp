@@ -390,6 +390,47 @@ static void test_timelapse_skips_missed_slots_and_duration() {
   TEST_ASSERT_TRUE(c.finished(10000));
 }
 
+static void test_timelapse_aligned_and_scheduled_start() {
+  const int64_t now = 1765800000000LL + 1234;   // a set clock, 1234 ms past a whole 5 s
+  TimelapsePlan p;
+  p.intervalMs = 5000;
+  uint32_t d = 99;
+  const char* err = nullptr;
+  TEST_ASSERT_TRUE(timelapseFirstDelay(p, now, d, err));   // neither: start now, clock not needed
+  TEST_ASSERT_EQUAL(0, (int)d);
+  TEST_ASSERT_TRUE(timelapseFirstDelay(p, 5000, d, err));
+  p.align = true;
+  TEST_ASSERT_TRUE(timelapseFirstDelay(p, now, d, err));
+  TEST_ASSERT_EQUAL(3766, (int)d);                          // to the next multiple of 5000
+  TEST_ASSERT_TRUE(timelapseFirstDelay(p, now - 1234, d, err));
+  TEST_ASSERT_EQUAL(0, (int)d);                             // already on one
+  TEST_ASSERT_FALSE(timelapseFirstDelay(p, 5000, d, err));  // clock not set
+  TEST_ASSERT_NOT_NULL(err);
+  p.align = false;
+  p.atMs = now + 2000;
+  TEST_ASSERT_TRUE(timelapseFirstDelay(p, now, d, err));
+  TEST_ASSERT_EQUAL(2000, (int)d);
+  p.atMs = now - 1;
+  TEST_ASSERT_FALSE(timelapseFirstDelay(p, now, d, err));
+  p.atMs = now + 86400001LL;
+  TEST_ASSERT_FALSE(timelapseFirstDelay(p, now, d, err));
+
+  // Waiting for the first shot: not due, not finished, nothing elapsed, the countdown runs.
+  TimelapseClock c;
+  p.atMs = 0;
+  p.durationS = 1;
+  c.start(1000, p, 3000);
+  TEST_ASSERT_TRUE(c.waiting(2000));
+  TEST_ASSERT_FALSE(c.due(3999));
+  TEST_ASSERT_FALSE(c.finished(3999));
+  TEST_ASSERT_EQUAL(0, (int)c.elapsedMs(2000));
+  TEST_ASSERT_EQUAL(2000, (int)c.nextInMs(2000));
+  TEST_ASSERT_TRUE(c.due(4000));
+  c.taken(4000);
+  TEST_ASSERT_FALSE(c.finished(4999));
+  TEST_ASSERT_TRUE(c.finished(5000));                        // duration counts from the first shot
+}
+
 static void test_timelapse_clamps_interval() {
   TimelapsePlan p;
   p.intervalMs = 5;
@@ -620,6 +661,7 @@ int main(int, char**) {
   RUN_TEST(test_photo_packets_cover_the_photo);
   RUN_TEST(test_ble_idle_only_when_nothing_needs_it);
   RUN_TEST(test_since_counts_from_the_first_true);
+  RUN_TEST(test_timelapse_aligned_and_scheduled_start);
   RUN_TEST(test_timelapse_clamps_interval);
   RUN_TEST(test_help_entries_complete_and_findable);
   RUN_TEST(test_controls_parse_and_ranges);

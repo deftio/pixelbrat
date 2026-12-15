@@ -25,6 +25,9 @@
     var cam = { fps: 15, ctl: {} };
     D.controls.forEach(function (c) { cam.ctl[c.name] = c.def; });
     var cfg = { name: 'pixelbrat', ap_fallback: true, cors: false, ntp: false, auth: false, stream_enabled: true };
+    var SIM_PEERS = [
+      { name: 'pixelbrat-garden', host: 'pixelbrat-garden.local', ip: '192.168.1.43', port: 80, fw: D.version, board: 'xiao-esp32s3-sense', sensor: 'OV3660', stream: 81, simulated: true },
+      { name: 'pixelbrat-desk', host: 'pixelbrat-desk.local', ip: '192.168.1.44', port: 80, fw: D.version, board: 'esp32s3-eye', sensor: 'OV2640', stream: 81, simulated: true }];
     var files = {};       // path -> {blob, size, time}
     var dirs = { '/': 1, '/photos': 1, '/videos': 1, '/timelapse': 1, '/motion': 1 };
     var frameSeq = 0, framesMade = 0, dropped = 0, lastFrameAt = 0, fpsMeasured = 0, bytesAvg = 0;
@@ -310,7 +313,14 @@
     function timelapseStart(p) {
       if (tl) return 'a timelapse is already running in ' + tl.dir;
       var iv = Math.max(200, Math.min(86400000, +p.interval_ms || 5000));
-      tl = { dir: '/timelapse/' + stamp(), interval_ms: iv, count: +p.count || 0, duration_s: +p.duration_s || 0, start: Date.now(), next: Date.now(), shots: 0, skipped: 0 };
+      var now = Date.now(), delay = 0;   // the browser's clock is the simulated camera's, so it is always set
+      if (p.at_ms) {
+        delay = p.at_ms - now;
+        if (delay < 0) return 'at_ms is in the past';
+        if (delay > 86400000) return 'at_ms is more than 24 h ahead';
+      } else if (p.align) delay = (iv - now % iv) % iv;
+      tl = { dir: '/timelapse/' + stamp(), interval_ms: iv, count: +p.count || 0, duration_s: +p.duration_s || 0, start: now + delay, next: now + delay, shots: 0, skipped: 0,
+        align: !!p.align && !p.at_ms, first_at_ms: p.at_ms || p.align ? now + delay : 0 };
       dirs[tl.dir] = 1;
       log('timelapse to ' + tl.dir + ' every ' + iv + ' ms');
       emit('timelapse', tlJson());
@@ -325,7 +335,8 @@
     function tlJson() {
       var t = tl || lastTl || { dir: '', shots: 0, skipped: 0, interval_ms: 5000, count: 0, duration_s: 0, start: Date.now() };
       return { active: !!tl, dir: t.dir, shots: t.shots, skipped: t.skipped, next_in_ms: tl ? Math.max(0, tl.next - Date.now()) : 0,
-        elapsed_s: Math.floor((Date.now() - t.start) / 1000), interval_ms: t.interval_ms, count: t.count, duration_s: t.duration_s, storage: true };
+        elapsed_s: Math.max(0, Math.floor((Date.now() - t.start) / 1000)), interval_ms: t.interval_ms, count: t.count, duration_s: t.duration_s,
+        align: !!t.align, first_at_ms: t.first_at_ms || 0, storage: true };
     }
     function motionJson() {
       return { enabled: motion.enabled, threshold: motion.threshold, area: motion.area, cooldown_s: motion.cooldown_s, interval_ms: motion.interval_ms,
@@ -542,7 +553,7 @@
       }
       if (G && path === '/api/timelapse') return ok(tlJson());
       if (P && path === '/api/timelapse') {
-        if (body.action === 'start') { var e2 = timelapseStart(body); if (e2) return err(409, e2); announce('timelapse start ' + (body.interval_ms || '') + ' ' + (body.count || 0) + ' ' + (body.duration_s || 0)); }
+        if (body.action === 'start') { var e2 = timelapseStart(body); if (e2) return err(409, e2); announce('timelapse start ' + (body.interval_ms || '') + ' ' + (body.count || 0) + ' ' + (body.duration_s || 0) + (body.at_ms ? ' at=' + body.at_ms : body.align ? ' align' : '')); }
         else if (body.action === 'stop') { timelapseStop('stopped'); announce('timelapse stop'); }
         else return err(400, 'action must be start or stop');
         return ok({ ok: true, timelapse: tlJson() });
@@ -566,7 +577,10 @@
         announce('changed settings (config show)');
         return ok({ ok: true, config: configJson() });
       }
+      if (G && path === '/api/time') return ok({ set: true, epoch_ms: Date.now(), uptime_ms: Date.now() - bootMs, ntp: cfg.ntp });
       if (P && path === '/api/time') return ok({ ok: true, epoch: Math.floor(Date.now() / 1000) });
+      // Two pretend neighbours, so the Cameras view has something to show; they have no live picture.
+      if (G && path === '/api/peers') return ok({ peers: SIM_PEERS, age_ms: 1000, scanning: false });
       if (G && path === '/api/help') return ok(helpJson(q.topic || ''));
       if (P && path === '/api/cli') return announce(body.cmd || ''), ok({ ok: true, cmd: body.cmd, output: cli(body.cmd || '') });
       return err(404, 'no such endpoint: see GET /api');
@@ -640,10 +654,18 @@
           var R = recJson(); p(R.active ? 'recording ' + R.path + ': ' + R.seconds.toFixed(0) + ' s, ' + R.frames + ' frames' : R.path ? 'not recording; last: ' + R.path : 'not recording');
           break;
         case 'timelapse':
-          if (a1 === 'start' && argv[2]) { var et = timelapseStart({ interval_ms: +argv[2], count: +argv[3] || 0, duration_s: +argv[4] || 0 }); if (et) p(et); }
+          if (a1 === 'start' && argv[2]) {
+            var last = argv.length > 3 ? argv[argv.length - 1].toLowerCase() : '', tp = { interval_ms: +argv[2] };
+            if (last === 'align') tp.align = true; else if (last.indexOf('at=') === 0) tp.at_ms = +last.slice(3);
+            var nums = argv.slice(3, tp.align || tp.at_ms ? -1 : undefined);
+            tp.count = +nums[0] || 0; tp.duration_s = +nums[1] || 0;
+            var et = timelapseStart(tp); if (et) p(et);
+          }
           else if (a1 === 'stop') timelapseStop('stopped');
           else if (a1 && a1 !== 'status') { usage('timelapse'); break; }
-          var L = tlJson(); p(L.active ? 'timelapse to ' + L.dir + ' every ' + L.interval_ms + ' ms: ' + L.shots + ' photos' : 'no timelapse running');
+          var L = tlJson();
+          p(!L.active ? 'no timelapse running' : !L.shots && L.first_at_ms ? 'timelapse to ' + L.dir + ' every ' + L.interval_ms + ' ms: first photo in ' + L.next_in_ms + ' ms'
+            : 'timelapse to ' + L.dir + ' every ' + L.interval_ms + ' ms: ' + L.shots + ' photos');
           break;
         case 'motion':
           if (a1 === 'enable' || a1 === 'on') { motion.enabled = true; motion.bg = null; }
@@ -693,6 +715,9 @@
         case 'ble': p('Bluetooth "pixelbrat-5e1f00": advertising; WiFi setup window closed (simulated)'); break;
         case 'name': if (argv[1]) p('locked on the web console: set a password first (auth set, over USB), or connect through the camera\'s access point'); else p('name ' + cfg.name + ' (http://' + cfg.name + '.local/)'); break;
         case 'config': p('name ' + cfg.name + ', board ' + board.name + ', wifi "demo-network", ap fallback ' + (cfg.ap_fallback ? 'on' : 'off') + ', password none'); break;
+        case 'peers':
+          SIM_PEERS.forEach(function (x) { p(x.name + '  ' + x.ip + '  fw ' + x.fw + ' ' + x.board + ', ' + x.sensor + ' (simulated)'); });
+          break;
         case 'time': p(new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC'); break;
         case 'auth': p(argv[1] && argv[1] !== 'status' ? 'locked on the web console: set a password first (auth set, over USB), or connect through the camera\'s access point' : 'web password not set'); break;
         case 'board':

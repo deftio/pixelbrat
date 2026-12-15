@@ -27,3 +27,6 @@ captures/
 
 # Scratch space for screen grabs and the like (never committed)
 /tmp/
+
+# The hub saves photos and pulled files here when run from the repository
+pixelbrat-files/

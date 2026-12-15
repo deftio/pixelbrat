@@ -164,3 +164,73 @@ test('the stream token opens the stream, not the API', async () => {
   assert.match(fn, /streamReq = r->method\(\) == HTTP_GET && r->url\(\) == "\/stream"/);
   assert.match(fn, /String token = streamReq &&/);
 });
+
+// ---- several cameras: the clock, timelapses in step, peers ----
+
+test('GET /api/time: not set, then set; the firmware writes the same keys', async () => {
+  const m = createMock({ port: 0, streamPort: 0 });
+  const a = await m.listen(), b = `http://127.0.0.1:${a.port}`;
+  try {
+    let t = await fetch(b + '/api/time').then(r => r.json());
+    assert.equal(t.set, false);
+    assert.equal(t.epoch_ms, null);
+    const cap = await fetch(b + '/capture');
+    assert.equal(cap.headers.get('x-epoch-ms'), null, 'no wall-clock time on a photo until the clock is set');
+    const when = Date.now();
+    await fetch(b + '/api/time', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ epoch_ms: when }) });
+    t = await fetch(b + '/api/time').then(r => r.json());
+    assert.equal(t.set, true);
+    assert.ok(Math.abs(t.epoch_ms - Date.now()) < 1000);
+    const ms = +(await fetch(b + '/capture')).headers.get('x-epoch-ms');
+    assert.ok(Math.abs(ms - Date.now()) < 1000, 'X-Epoch-Ms once set');
+  } finally { m.close(); }
+  const fw = src('src/net.cpp');
+  const route = fw.slice(fw.indexOf('server.on("/api/time", HTTP_GET'), fw.indexOf('onJson("/api/time", HTTP_POST'));
+  assert.deepEqual([...keysOf(route)].sort(), ['epoch_ms', 'ntp', 'set', 'uptime_ms']);
+  assert.match(fw, /addHeader\("X-Epoch-Ms"/);
+});
+
+test('timelapse in step: align and at_ms need the clock; the first photo waits', async () => {
+  const m = createMock({ port: 0, streamPort: 0 });
+  const a = await m.listen(), b = `http://127.0.0.1:${a.port}`;
+  const P = (p, x) => fetch(b + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(x) });
+  try {
+    let r = await P('/api/timelapse', { action: 'start', interval_ms: 5000, align: true });
+    assert.equal(r.status, 409);
+    assert.match((await r.json()).error, /clock not set/);
+    await P('/api/time', { epoch_ms: Date.now() });
+    r = await P('/api/timelapse', { action: 'start', interval_ms: 60000, at_ms: Date.now() - 10 });
+    assert.equal(r.status, 409, 'at_ms in the past');
+    const at = Date.now() + 3000;
+    r = await P('/api/timelapse', { action: 'start', interval_ms: 60000, at_ms: at });
+    const t = (await r.json()).timelapse;
+    assert.equal(t.active, true);
+    assert.equal(t.shots, 0);
+    assert.ok(Math.abs(t.first_at_ms - at) < 50, 'first_at_ms is the planned time');
+    assert.ok(t.next_in_ms > 2000 && t.next_in_ms <= 3000, 'counting down to the first photo');
+    await P('/api/timelapse', { action: 'stop' });
+    r = await P('/api/timelapse', { action: 'start', interval_ms: 10000, align: true });
+    const u = (await r.json()).timelapse;
+    assert.equal(u.align, true);
+    assert.equal(u.first_at_ms % 10000, 0, 'aligned to a whole interval on the clock');
+    await P('/api/timelapse', { action: 'stop' });
+  } finally { m.close(); }
+  // The firmware parses both, and reports both.
+  const net = src('src/net.cpp');
+  assert.match(net, /getNumber\("at_ms"/);
+  assert.match(net, /getBool\("align"/);
+  assert.match(body('src/jobs.cpp', 'void timelapseJson('), /kv\("first_at_ms"/);
+});
+
+test('GET /api/peers lists other cameras, with the keys the firmware writes', async () => {
+  const m = createMock({ port: 0, streamPort: 0, peers: [{ name: 'pixelbrat-2', ip: '192.168.1.41' }] });
+  const a = await m.listen();
+  try {
+    const d = await fetch(`http://127.0.0.1:${a.port}/api/peers`).then(r => r.json());
+    assert.equal(d.peers.length, 1);
+    assert.equal(d.peers[0].host, 'pixelbrat-2.local');
+    const fwKeys = keysOf(body('src/net.cpp', 'void netPeersJson('));
+    for (const k of [...fwKeys]) assert.ok(k in d || k in d.peers[0], 'mock has ' + k);
+    for (const k of Object.keys(d.peers[0])) assert.ok(fwKeys.has(k), 'firmware writes ' + k);
+  } finally { m.close(); }
+});

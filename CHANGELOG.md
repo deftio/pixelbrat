@@ -4,6 +4,44 @@ All notable changes to Pixelbrat are listed here. Versions match git tags and
 [GitHub releases](https://github.com/deftio/pixelbrat/releases); the camera reports its version in `info`,
 `GET /api/info` and the web app.
 
+## v0.1.4 (unreleased)
+
+Several cameras together: in step, side by side, and from one hub.
+
+### Highlights
+- **The hub** (`tools/hub/`): one program on a home computer (a Raspberry Pi is ideal) for every camera.
+  It finds them (mDNS, a config file, `/api/peers`), shows them on one page, and proxies each one, adding its
+  password on the hub's side. It can sync their clocks, start a timelapse on all of them on the same instants,
+  take a photo from all at once, copy one camera's settings to the others and mirror their SD cards. Bluetooth
+  scan, photo and WiFi setup need the optional `bleak` package. Python standard library otherwise; it listens
+  on its own computer only unless shared, and then needs a password.
+- **Timelapse in step:** `"align": true` puts the first photo on the next whole interval on the clock, and
+  `"at_ms"` at a set time, so cameras with synced clocks shoot together. Console: `timelapse start 10000 0 0
+  align` or `at=<epoch ms>`. Both need the clock set.
+
+### Firmware
+- `GET /api/time` reads the clock (`set`, `epoch_ms`, `uptime_ms`, `ntp`), so a client can measure each
+  camera's offset.
+- `GET /api/peers` and the `peers` command: other Pixelbrat cameras on the same WiFi, found by mDNS in a task
+  of its own (the web server never waits for it).
+- `/capture` adds `X-Epoch-Ms`, the frame's time on the clock, once the clock is set.
+- The timelapse reports `align` and `first_at_ms`, and counts down to the first photo.
+
+### Web app and website
+- **Cameras** view: the other cameras on the WiFi, or added by address, with their live pictures side by side.
+- Timelapse: "In step with other cameras".
+- Connect page: **Several cameras** over Web Bluetooth: add cameras one by one, see their status, take a photo
+  from all of them. The Bluetooth code the two sections share lives in `docs/js/blecam.js`.
+- API guide: Several cameras (finding each other, one clock, photos at the same moment) and the hub.
+- The mock and the simulator answer the new routes; the demo shows two simulated neighbours.
+
+### Tests
+- Native: aligned and scheduled starts. JS: the new routes against the mock, with the keys the firmware
+  writes. Python: the hub (44 tests). The security check covers the hub's page.
+
+### Credits
+Written with Claude (Anthropic), working in Claude Code. Reviewed and released by the maintainer.
+
 ## v0.1.3 (unreleased)
 
 Search engines and remote use.

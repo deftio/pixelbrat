@@ -43,6 +43,7 @@ struct TimelapseStatus {
   String dir;
   uint32_t shots = 0, skipped = 0, nextInMs = 0, elapsedS = 0;
   pb::TimelapsePlan plan;
+  int64_t firstAtMs = 0;   // epoch ms of a scheduled or aligned first shot (0: started at once)
   String error;
 };
 TimelapseStatus timelapseStatus();

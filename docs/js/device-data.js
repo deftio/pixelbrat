@@ -2,7 +2,7 @@
  * change the C++ tables and run `make data` (make test checks this file is current). */
 (function (root) {
   var data = {
-   "version": "0.1.3",
+   "version": "0.1.4",
    "help": [
     {
      "topic": "help",
@@ -161,9 +161,9 @@
     {
      "topic": "timelapse",
      "summary": "photos at an interval to the SD card",
-     "usage": "timelapse start <interval_ms> [count] [duration_s]\ntimelapse stop\ntimelapse status",
-     "details": "Saves /timelapse/<time>/frame_00001.jpg, ... Stops after count photos or duration seconds\n(0 = no limit). Runs without a browser. Needs a mounted SD card.",
-     "example": "timelapse start 5000\ntimelapse start 60000 0 86400"
+     "usage": "timelapse start <interval_ms> [count] [duration_s] [align | at=<epoch_ms>]\ntimelapse stop\ntimelapse status",
+     "details": "Saves /timelapse/<time>/frame_00001.jpg, ... Stops after count photos or duration seconds\n(0 = no limit). Runs without a browser. Needs a mounted SD card.\nalign: the first photo at the next whole multiple of the interval on the clock, so cameras with\nsynchronised clocks and the same interval shoot together. at=: the first photo at that time.\nBoth need the clock set (time).",
+     "example": "timelapse start 5000\ntimelapse start 60000 0 86400\ntimelapse start 10000 0 0 align"
     },
     {
      "topic": "motion",
@@ -225,7 +225,14 @@
      "topic": "time",
      "summary": "device clock: show, set, NTP",
      "usage": "time\ntime set <epoch seconds>\ntime ntp on | off",
-     "details": "File names use the clock (UTC) when it is set. The web app sets it from your browser when it connects;\nNTP is off by default (no outside services unless you ask).",
+     "details": "File names use the clock (UTC) when it is set. The web app sets it from your browser when it connects;\nNTP is off by default (no outside services unless you ask).\nCameras that should shoot together (timelapse align) need their clocks set from one source:\nthe hub, NTP, or POST /api/time.",
+     "example": ""
+    },
+    {
+     "topic": "peers",
+     "summary": "other Pixelbrat cameras on this WiFi (mDNS)",
+     "usage": "peers",
+     "details": "Lists the cameras found by mDNS (_pixelbrat._tcp), not this one. Looks again when the last look\nis older than 30 s; the answer then comes on the next call. Empty when not on a WiFi network.",
      "example": ""
     },
     {
@@ -368,7 +375,7 @@
      "method": "POST",
      "path": "/api/timelapse",
      "summary": "configure, start or stop a timelapse",
-     "params": "JSON: {\"action\": \"start\" | \"stop\", \"interval_ms\": 5000, \"count\": 0, \"duration_s\": 0}"
+     "params": "JSON: {\"action\": \"start\" | \"stop\", \"interval_ms\": 5000, \"count\": 0, \"duration_s\": 0, \"align\": false, \"at_ms\": 0} (align, at_ms: start in step with other cameras; need the clock set)"
     },
     {
      "method": "GET",
@@ -407,10 +414,22 @@
      "params": "JSON: {\"name\": \"...\", \"ap_fallback\": true, \"cors\": false, \"ntp\": false, \"save\": true}"
     },
     {
+     "method": "GET",
+     "path": "/api/time",
+     "summary": "the device clock: set, epoch_ms (null when not set), uptime_ms, ntp",
+     "params": ""
+    },
+    {
      "method": "POST",
      "path": "/api/time",
      "summary": "set the device clock",
      "params": "JSON: {\"epoch_ms\": 1765540800000}"
+    },
+    {
+     "method": "GET",
+     "path": "/api/peers",
+     "summary": "other Pixelbrat cameras on this WiFi, found by mDNS (the last result; looks again after 30 s)",
+     "params": ""
     },
     {
      "method": "GET",

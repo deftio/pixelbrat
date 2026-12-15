@@ -17,7 +17,7 @@
 (function (root) {
   'use strict';
   var F = root.PixelbratFilters;
-  var VERSION = '0.1.3';
+  var VERSION = '0.1.4';
 
   // =====================================================================================
   // Transport: the real camera, or the simulation
@@ -347,6 +347,10 @@
     '.pb_overlay': { position: 'absolute', left: '10px', top: '10px', display: 'flex', gap: '6px', flexWrap: 'wrap', pointerEvents: 'none' },
     '.pb_overlay span': { background: 'rgba(5,7,13,.65)', color: '#e6edf7', fontFamily: mono, fontSize: '12px', padding: '2px 8px', borderRadius: '6px' },
     '.pb_overlay .pb_recdot': { background: 'rgba(220,38,38,.85)' },
+    '.pb_cams_grid': { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '16px', alignItems: 'start' },
+    '.pb_cam_stage': { minHeight: '160px' },
+    // Until the first frame arrives (or never, for a camera that is off), say so behind the picture.
+    '.pb_cam_wait::before': { content: '"Connecting…"', position: 'absolute', color: '#93a0b8' },
     '.pb_stage_msg': { color: '#93a0b8', padding: '40px', textAlign: 'center' },
     '.pb_meter': { height: '8px', borderRadius: '999px', background: 'var(--pb-surface-2)', overflow: 'hidden' },
     '.pb_meter > div': { height: '100%', background: 'linear-gradient(90deg, var(--pb-accent), var(--pb-accent-2))', transition: 'width .25s' },
@@ -447,6 +451,7 @@
     { id: 'capture', label: 'Capture', render: viewCapture },
     { id: 'record', label: 'Record', render: viewRecord },
     { id: 'timelapse', label: 'Timelapse', render: viewTimelapse },
+    { id: 'cameras', label: 'Cameras', render: viewCameras },
     { id: 'files', label: 'Files', render: viewFiles },
     { id: 'filters', label: 'Filters', render: viewFilters },
     { id: 'settings', label: 'Settings', render: viewSettings },
@@ -919,7 +924,7 @@
     function upd(t) {
       bw.patch('pb_tl_state', t.active ? 'Running' : 'Idle');
       bw.patch('pb_tl_shots', String(t.shots));
-      bw.patch('pb_tl_next', t.active ? (t.next_in_ms / 1000).toFixed(1) + ' s' : '–');
+      bw.patch('pb_tl_next', t.active ? (t.next_in_ms / 1000).toFixed(1) + ' s' + (!t.shots && t.first_at_ms ? ' (first)' : '') : '–');
       bw.patch('pb_tl_elapsed', fmtUptime(t.elapsed_s));
       bw.patch('pb_tl_dir', t.dir || '');
       tlActive = !!t.active;
@@ -927,7 +932,7 @@
     }
     function go() {
       var running = tlActive;
-      var body = running ? { action: 'stop' } : { action: 'start', interval_ms: Math.round((+val('pb_tl_iv') || 5) * 1000), count: +val('pb_tl_count') || 0, duration_s: Math.round((+val('pb_tl_dur') || 0) * 60) };
+      var body = running ? { action: 'stop' } : { action: 'start', interval_ms: Math.round((+val('pb_tl_iv') || 5) * 1000), count: +val('pb_tl_count') || 0, duration_s: Math.round((+val('pb_tl_dur') || 0) * 60), align: checked('pb_tl_align') };
       T.post('/api/timelapse', body).then(function (d) { upd(d.timelapse); }, fail);
     }
     function browserGo() {
@@ -978,6 +983,8 @@
           field('Photos (0 = no limit)', input('pb_tl_count', 0, { type: 'number', min: 0, style: 'width:130px' })),
           field('For (min, 0 = no limit)', input('pb_tl_dur', 0, { type: 'number', min: 0, style: 'width:130px' }))
         ] },
+        { t: 'div', a: { class: 'pb_row' }, c: [toggle('pb_tl_align', false, null, 'In step with other cameras'),
+          { t: 'small', a: { class: 'pb_hint' }, c: 'The first photo waits for the next whole interval on the clock, so cameras whose clocks agree shoot together.' }] },
         btn('Start timelapse', go, 'primary', { id: 'pb_tl_go', disabled: sd ? undefined : 'disabled' }),
         { t: 'div', a: { class: 'pb_stats', style: 'margin-top:12px' }, c: [
           stat('State', 'pb_tl_state', 'Idle'), stat('Photos', 'pb_tl_shots', 0), stat('Next in', 'pb_tl_next'), stat('Elapsed', 'pb_tl_elapsed')] },
@@ -993,6 +1000,101 @@
         ] },
         { t: 'div', a: { class: 'pb_row' }, c: [btn('Start in browser', browserGo, 'primary', { id: 'pb_btl_go' }), btn('Make video', makeVideo), { t: 'span', a: { class: 'pb_mono', id: 'pb_btl_n' }, c: '' }] }
       ])
+    ] };
+  }
+
+  // =====================================================================================
+  // Cameras: this one and the other Pixelbrats on the same WiFi (GET /api/peers), side by side.
+  // A page can show other cameras' streams (an <img> needs no CORS) but not control them: the cameras
+  // refuse a browser's POST from another camera's page. Controlling them together is the hub's job.
+  // =====================================================================================
+  var CAMS_KEY = 'pb-cameras';
+  function savedCams() { try { return JSON.parse(localStorage.getItem(CAMS_KEY) || '[]'); } catch (e) { return []; } }
+  function storeCams(list) { try { localStorage.setItem(CAMS_KEY, JSON.stringify(list)); } catch (e) { /* private mode */ } }
+
+  function viewCameras() {
+    var live = true, peerList = [], again = null;
+    function streamOf(p) { return 'http://' + p.ip + ':' + (p.stream || 81) + '/stream'; }
+    function pageOf(p) { return 'http://' + p.ip + (p.port && p.port !== 80 ? ':' + p.port : '') + '/'; }
+    function tile(p, i) {
+      var id = 'pb_cam_' + i, pic;
+      if (p.simulated) pic = { t: 'div', a: { class: 'pb_stage_msg' }, c: 'A simulated neighbour: a real one shows its live picture here.' };
+      else if (!live) pic = { t: 'div', a: { class: 'pb_stage_msg' }, c: 'Live pictures off' };
+      else pic = { t: 'img', a: { src: streamOf(p), alt: 'Live picture from ' + p.name, loading: 'lazy',
+        onload: function () { bw.patch(id + '_pic', { class: 'pb_stage pb_cam_stage' }); },
+        onerror: function () { put(id + '_pic', { t: 'div', a: { class: 'pb_stage_msg' }, c: 'No picture: the camera is off, its stream is stopped, or it has a password (open it).' }); } } };
+      return card(p.name, [
+        { t: 'div', a: { class: 'pb_stage pb_cam_stage' + (live && !p.simulated ? ' pb_cam_wait' : ''), id: id + '_pic' }, c: pic },
+        { t: 'p', a: { class: 'pb_mono pb_muted' }, c: [p.ip, p.fw ? ' · fw ' + p.fw : '', p.sensor ? ' · ' + p.sensor : '', p.board ? ' · ' + p.board : ''].join('') },
+        { t: 'div', a: { class: 'pb_row' }, c: [
+          p.simulated ? null : { t: 'a', a: { class: 'pb_btn', href: pageOf(p), target: '_blank', rel: 'noopener' }, c: 'Open its web app' },
+          p.manual ? btn('Remove', function () { storeCams(savedCams().filter(function (x) { return x !== p.ip; })); draw(); }, 'ghost') : null] }
+      ]);
+    }
+    function selfTile() {
+      var me = { name: (S.info && S.info.name) || 'this camera' };
+      return card(me.name + ' (this one)', [
+        { t: 'div', a: { class: 'pb_stage pb_cam_stage', id: 'pb_cam_self' }, c: T.simulated
+          ? { t: 'canvas', a: { id: 'pb_cam_self_canvas', width: 320, height: 240, 'aria-label': 'Live picture' } }
+          : { t: 'img', a: { id: 'pb_cam_self_img', alt: 'Live picture from this camera' } } },
+        { t: 'p', a: { class: 'pb_mono pb_muted' }, c: S.info ? 'fw ' + S.info.firmware + ' · ' + S.info.sensor.model + ' · ' + S.info.board.name : '' }
+      ]);
+    }
+    function startSelf() {
+      if (!live) return;
+      if (T.simulated) {
+        T.sim.viewer(1);
+        var cv = bw.el('pb_cam_self_canvas'), ctx = cv && cv.getContext('2d');
+        var off = T.sim.on('frame', function () { var c = T.sim.canvas; if (!ctx) return; if (cv.width !== c.width) { cv.width = c.width; cv.height = c.height; } ctx.drawImage(c, 0, 0); });
+        onLeave(function () { off(); T.sim.viewer(-1); });
+        return;
+      }
+      T.get('/api/stream').then(function (st) { if (st.enabled && S.view === 'cameras') bw.patch('pb_cam_self_img', { src: st.url }); }, fail);
+      onLeave(function () { var i = bw.el('pb_cam_self_img'); if (i) i.src = ''; });
+    }
+    function draw() {
+      var manual = savedCams().filter(function (ip) { return !peerList.some(function (p) { return p.ip === ip; }); })
+        .map(function (ip) { return { name: ip, ip: ip, manual: true }; });
+      var all = peerList.concat(manual);
+      put('pb_cams_grid', [selfTile()].concat(all.map(tile)));
+      bw.patch('pb_cams_count', all.length ? all.length + (all.length === 1 ? ' other camera' : ' other cameras') : 'No other cameras found yet');
+      startSelf();
+    }
+    function load() {
+      T.get('/api/peers').then(function (d) {
+        if (S.view !== 'cameras') return;
+        peerList = d.peers || [];
+        draw();
+        bw.patch('pb_cams_scan', d.scanning ? 'Looking…' : d.age_ms === null ? '' : 'Looked ' + Math.round(d.age_ms / 1000) + ' s ago');
+        if (d.scanning || d.age_ms === null) { clearTimeout(again); again = setTimeout(load, 3000); }
+      }, fail);
+    }
+    function add() {
+      var a = val('pb_cams_addr').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+      if (!/^[A-Za-z0-9.-]+(:\d+)?$/.test(a)) { toast('An address like 192.168.1.43 or pixelbrat-2.local', true); return; }
+      var list = savedCams();
+      if (list.indexOf(a) < 0) list.push(a);
+      storeCams(list);
+      bw.el('pb_cams_addr').value = '';   // the property: bw.patch sets the attribute (bitwrench#157)
+      draw();
+    }
+    function liveToggle() { live = checked('pb_cams_live'); draw(); }
+    onLeave(function () { clearTimeout(again); });
+    return { t: 'div', a: { class: 'pb_stack', id: 'pb_cams' }, o: { mounted: load }, c: [
+      card('Cameras', [
+        { t: 'p', a: { class: 'pb_muted' }, c: ['Other Pixelbrat cameras on this WiFi, found by mDNS (', { t: 'code', c: 'GET /api/peers' },
+          '), with their live pictures. To control several together (sync clocks, a timelapse on all of them, copy settings, collect their files), run the hub: ',
+          { t: 'code', c: 'tools/hub' }, ' in the Pixelbrat repository.'] },
+        { t: 'div', a: { class: 'pb_row' }, c: [
+          { t: 'span', a: { id: 'pb_cams_count' }, c: 'Looking…' }, { t: 'span', a: { class: 'pb_muted', id: 'pb_cams_scan' }, c: '' },
+          { t: 'span', a: { class: 'pb_spacer' } },
+          toggle('pb_cams_live', true, liveToggle, 'Live pictures'), btn('Look again', load, 'ghost')] },
+        { t: 'div', a: { class: 'pb_row' }, c: [
+          input('pb_cams_addr', '', { placeholder: 'Add by address: 192.168.1.43', 'aria-label': 'Add a camera by address', style: 'width:260px',
+            onkeydown: function (e) { if (e.key === 'Enter') add(); } }), btn('Add', add)] },
+        { t: 'p', a: { class: 'pb_hint' }, c: 'Each live picture is a stream from that camera; a camera with a web password shows none here. Cameras on their own access point cannot see each other.' }
+      ]),
+      { t: 'div', a: { class: 'pb_cams_grid', id: 'pb_cams_grid' }, c: [] }
     ] };
   }
 

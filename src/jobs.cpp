@@ -264,6 +264,7 @@ struct TlLock {
 static TimelapseClock tl;
 static String tlDir, tlError;
 static uint32_t tlLastSeq = 0;
+static int64_t tlFirstAtMs = 0;   // epoch ms of a scheduled or aligned first shot; 0 when it started at once
 
 static void publishTimelapse() {
   JsonWriter w;
@@ -278,14 +279,22 @@ bool timelapseStart(const TimelapsePlan& plan, String& err) {
   if (!storageEnsureMounted()) { err = "no SD card mounted (run a timelapse in the browser instead)"; return false; }
   TimelapsePlan p = plan;
   timelapseValid(p);
+  uint32_t delay = 0;
+  const char* why = nullptr;
+  int64_t nowEpochMs = deviceEpochMs();
+  if (!timelapseFirstDelay(p, nowEpochMs, delay, why)) { err = why; return false; }
   char stamp[32];
   stampName(stamp, sizeof stamp, deviceEpoch(), settings.bootCount, deviceUptimeS());
   tlDir = String(PB_DIR_TIMELAPSE "/") + stamp;
   if (!storageMkdirs(tlDir.c_str())) { err = "cannot create " + tlDir; return false; }
   tlError = "";
   tlLastSeq = 0;
-  tl.start(millis(), p);
-  deviceLog("timelapse to %s every %lu ms", tlDir.c_str(), (unsigned long)p.intervalMs);
+  tl.start(millis(), p, delay);
+  tlFirstAtMs = (p.atMs || p.align) ? nowEpochMs + delay : 0;
+  if (tlFirstAtMs)
+    deviceLog("timelapse to %s every %lu ms, first photo in %lu ms", tlDir.c_str(), (unsigned long)p.intervalMs, (unsigned long)delay);
+  else
+    deviceLog("timelapse to %s every %lu ms", tlDir.c_str(), (unsigned long)p.intervalMs);
   publishTimelapse();
   return true;
 }
@@ -312,6 +321,7 @@ TimelapseStatus timelapseStatus() {
   s.elapsedS = tl.elapsedMs(now) / 1000;
   s.plan = tl.plan();
   s.error = tlError;
+  s.firstAtMs = tlFirstAtMs;
   return s;
 }
 
@@ -327,6 +337,8 @@ void timelapseJson(JsonWriter& w) {
       .kv("interval_ms", s.plan.intervalMs)
       .kv("count", s.plan.count)
       .kv("duration_s", s.plan.durationS)
+      .kv("align", s.plan.align)
+      .kv("first_at_ms", (long long)s.firstAtMs)
       .kv("storage", storageMounted());
   if (s.error.length()) w.kv("error", s.error.c_str());
   w.endObject();

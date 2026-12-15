@@ -9,16 +9,15 @@
  * WiFi saved, WiFi down, the first 5 minutes after boot, or 5 minutes after a long press
  * on BOOT (or `ble open` at the USB console). Photos follow the web password: none set,
  * anyone in range may take one; set, the page sends `auth <password>` first.
- * Keep the UUIDs in step with src/ble.cpp (make test checks).
+ * The UUIDs, the device filter and the status wording are shared with the several-cameras
+ * section (docs/js/blecam.js); the photo exchange is docs/js/blephoto.js's Session.
  */
 (function () {
   'use strict';
-  var U = function (n) { return 'b7e1000' + n + '-3c4d-4e8a-9f21-7069786c6272'; };
-  var SVC = U(1), CH = { ssid: U(2), pass: U(3), cmd: U(4), status: U(5), nets: U(6) };
-  var PH = U(7), PH_CH = { ctrl: U(8), info: U(9), data: U('a') };
-  var NUS = '6e400001-b5a3-f393-e0a9-e50e24dcca9e', NUS_RX = '6e400002-b5a3-f393-e0a9-e50e24dcca9e', NUS_TX = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+  var B = PixelbratBle;
+  var SVC = B.SVC, CH = B.CH, PH = B.PH, PH_CH = B.PH_CH, NUS = B.NUS, NUS_RX = B.NUS_RX, NUS_TX = B.NUS_TX;
   var enc = new TextEncoder(), dec = new TextDecoder();
-  var dev = null, chars = {}, ph = {}, rx = null, scanTimer = null, last = null, term = null, hist = [], hpos = -1;
+  var dev = null, chars = {}, ph = {}, photos = null, rx = null, scanTimer = null, last = null, term = null, hist = [], hpos = -1;
   var CLOSED = 'The camera is not accepting WiFi changes right now (its setup window is closed). ' +
     'Hold BOOT on the camera for 3 seconds, or type ble open at its USB console, then try again within 5 minutes.';
   var STORE = 'pb-camera';
@@ -100,7 +99,7 @@
     var on = connected(), s = last;
     bw.patch('su-connect', { hidden: on });
     bw.patch('su-disconnect', { hidden: !on });
-    bw.patch('su-snap', { disabled: !on || !!job });
+    bw.patch('su-snap', { disabled: !on || busy() });
     bw.patch('su-dot', { class: 'ps_dot ' + (on ? 'ps_dot_on' : 'ps_dot_off') });
     bw.patch('su-head', on ? 'Connected over Bluetooth to ' + dev.name : 'Not connected');
     bw.patch('su-sub', on ? 'This page holds the Bluetooth link: it ends if you leave or close the page.'
@@ -147,13 +146,7 @@
     return t;
   }
 
-  function cameraText(s) {
-    if (!s) return '–';
-    if (!s.camera || s.camera === 'none') return 'no camera found' + (s.board ? ' on ' + s.board : '');
-    return s.camera + (s.board ? ' on ' + s.board : '') +
-      (s.res ? ' · photos ' + s.res.replace('x', '×') + (s.max && s.max !== s.res ? ' (up to ' + s.max.replace('x', '×') + ')' : '') : '') +
-      (s.video ? ' · video ' + s.video.replace('x', '×') : '');
-  }
+  var cameraText = B.cameraText;
   // Measured, never promised: the camera's own rate, what WiFi viewers get, and what
   // Bluetooth delivered for the last photo this page took.
   function rateText(s) {
@@ -179,9 +172,10 @@
 
   async function connect() {
     try {
-      dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC] }], optionalServices: [SVC, PH, NUS] });
+      dev = await navigator.bluetooth.requestDevice(B.request());
       dev.addEventListener('gattserverdisconnected', function () {
-        chars = {}; ph = {}; rx = null;
+        if (photos) photos.abort('Bluetooth disconnected');
+        chars = {}; ph = {}; photos = null; rx = null;
         out('\n(disconnected)\n');
         say('Bluetooth disconnected.');
         render();
@@ -198,12 +192,13 @@
       try {
         var p = await gatt.getPrimaryService(PH);
         for (var j in PH_CH) ph[j] = await p.getCharacteristic(PH_CH[j]);
+        photos = new PixelbratBlePhoto.Session(ctrl);
         await ph.info.startNotifications();
         ph.info.addEventListener('characteristicvaluechanged', photoInfo);
         await ph.data.startNotifications();
         ph.data.addEventListener('characteristicvaluechanged', photoData);
         bw.patch('su-photo-msg', '');
-      } catch (e) { ph = {}; bw.patch('su-photo-msg', 'This camera\'s firmware has no Bluetooth photos.'); }
+      } catch (e) { ph = {}; photos = null; bw.patch('su-photo-msg', 'This camera\'s firmware has no Bluetooth photos.'); }
       try {
         var nus = await gatt.getPrimaryService(NUS);
         rx = await nus.getCharacteristic(NUS_RX);
@@ -222,12 +217,13 @@
   // The rates change all the time but the camera notifies only on changes: read every few
   // seconds while connected (not during a photo, which needs the radio).
   var lastPhoto = null;
-  setInterval(function () { if (connected() && !job && !document.hidden) readStatus(); }, 4000);
+  setInterval(function () { if (connected() && !busy() && !document.hidden) readStatus(); }, 4000);
 
   async function readStatus() {
     if (!chars.status) return null;
     var s;
-    try { s = JSON.parse(dec.decode(await chars.status.readValue())); } catch (e) { return null; }
+    try { s = B.parseJson(await chars.status.readValue()); } catch (e) { return null; }
+    if (!s) return null;
     last = s;
     if (s.refused) say(CLOSED);
     if (s.ssid && !val('su-ssid')) setVal('su-ssid', s.ssid);
@@ -335,83 +331,40 @@
   }
 
   // ---------------- a photo over Bluetooth ----------------
-  var job = null;          // { t0, asm }
-  var infoWaiters = [];
+  // The exchange itself (auth, snap, pieces, resends, CRC) is PixelbratBlePhoto.Session; this
+  // feeds it the camera's notifications and shows how it goes.
+  function busy() { return !!(photos && photos.busy()); }
 
   async function photoInfo() {
     var i;
-    try { i = JSON.parse(dec.decode(await ph.info.readValue())); } catch (e) { return; }
-    var w = infoWaiters.slice();
-    infoWaiters = [];
-    w.forEach(function (f) { f(i); });
+    try { i = B.parseJson(await ph.info.readValue()); } catch (e) { return; }
+    if (i && photos) photos.info(i);
   }
-  function nextInfo(states, ms) {
-    return new Promise(function (resolve, reject) {
-      var timer = setTimeout(function () { reject(new Error('the camera did not answer')); }, ms || 15000);
-      (function wait() {
-        infoWaiters.push(function (i) {
-          if (states.indexOf(i.state) >= 0 || i.state === 'error') { clearTimeout(timer); resolve(i); } else wait();
-        });
-      })();
-    });
-  }
-  function photoData(e) {
-    if (!job) return;
-    var v = e.target.value;
-    // Pieces can arrive before the info that says how big the photo is: keep them.
-    if (!job.asm) { job.early.push(new Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength))); return; }
-    job.asm.add(v);
-    var a = job.asm, dt = (performance.now() - job.t0) / 1000;
-    bw.patch('su-photo-bar', { style: 'width:' + Math.round(a.progress() * 100) + '%' });
-    bw.patch('su-photo-msg', Math.round(a.count / 1024) + ' of ' + Math.round(a.size / 1024) + ' KB · ' + (a.count / 1024 / Math.max(dt, 0.01)).toFixed(1) + ' KB/s');
-  }
+  function photoData(e) { if (photos) photos.data(e.target.value); }
   async function ctrl(text) { await ph.ctrl.writeValueWithResponse(enc.encode(text)); }
 
   async function snap() {
-    if (!ph.ctrl) return bw.patch('su-photo-msg', 'Connect over Bluetooth first.');
-    if (job) return;
-    job = { t0: performance.now(), early: [] };
+    if (!ph.ctrl || !photos) return bw.patch('su-photo-msg', 'Connect over Bluetooth first.');
+    if (busy()) return;
+    var t = photos.take({
+      password: val('su-photo-pass'),
+      onState: function () { bw.patch('su-photo-msg', 'Taking a photo…'); },
+      onProgress: function (a, dt) {
+        bw.patch('su-photo-bar', { style: 'width:' + Math.round(a.progress() * 100) + '%' });
+        bw.patch('su-photo-msg', Math.round(a.count / 1024) + ' of ' + Math.round(a.size / 1024) + ' KB · ' + (a.count / 1024 / Math.max(dt, 0.01)).toFixed(1) + ' KB/s');
+      }
+    });
     render();
     bw.patch('su-photo-bar', { style: 'width:0%' });
     try {
-      var pw = val('su-photo-pass');
-      if (pw) {
-        var waitAuth = nextInfo(['ready']);
-        await ctrl('auth ' + pw);
-        var a = await waitAuth;
-        if (a.state === 'error') throw new Error(a.error);
-      }
-      bw.patch('su-photo-msg', 'Taking a photo…');
-      var waitStart = nextInfo(['sending']);
-      await ctrl('snap');
-      var info = await waitStart;
-      if (info.state === 'error') {
-        if (/password/.test(info.error)) bw.patch('su-photo-auth', { hidden: false });
-        throw new Error(info.error);
-      }
-      job.asm = new PixelbratBlePhoto.Assembler(info.size, info.crc);
-      job.early.forEach(function (p) { job.asm.add(p); });
-      job.early = [];
-      var done = await nextInfo(['sent'], 120000);
-      if (done.state === 'error') throw new Error(done.error);
-      // Ask again for anything the radio dropped, a few times.
-      for (var round = 0; round < 6 && !job.asm.complete(); round++) {
-        var miss = job.asm.missing(1)[0];
-        var waitSent = nextInfo(['sent'], 30000);
-        await ctrl('resend ' + miss[0] + ' ' + miss[1]);
-        var r = await waitSent;
-        if (r.state === 'error') throw new Error(r.error);
-      }
-      if (!job.asm.complete()) throw new Error('pieces still missing after retries; try again closer to the camera');
-      if (!job.asm.ok()) throw new Error('the photo arrived damaged (CRC mismatch); try again');
-      var secs = (performance.now() - job.t0) / 1000;
-      showPhoto(job.asm.bytes, info, secs);
-      act('Take a photo: ' + info.width + '×' + info.height + ', ' + Math.round(info.size / 1024) + ' KB in ' + secs.toFixed(1) + ' s, checked', 'cam capture');
+      var p = await t;
+      showPhoto(p.bytes, p.info, p.secs);
+      act('Take a photo: ' + p.info.width + '×' + p.info.height + ', ' + Math.round(p.info.size / 1024) + ' KB in ' + p.secs.toFixed(1) + ' s, checked', 'cam capture');
     } catch (e) {
+      if (e.password) bw.patch('su-photo-auth', { hidden: false });
       bw.patch('su-photo-msg', 'Photo: ' + e.message);
       act('Take a photo: failed, ' + e.message, 'cam capture');
     } finally {
-      job = null;
       render();
     }
   }

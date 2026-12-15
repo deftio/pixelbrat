@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const { crc32, Assembler } = require('../../docs/js/blephoto.js');
+const { crc32, Assembler, Session } = require('../../docs/js/blephoto.js');
 
 // What the firmware sends (src/core/link.cpp photoPacket): 4-byte LE offset, then bytes.
 function packets(photo, mtuPayload, from = 0, to = photo.length) {
@@ -54,4 +54,109 @@ test('duplicates count once, and a bad CRC or a packet past the end is caught', 
   assert.equal(b.add(new Uint8Array(4)), false);
   assert.deepEqual(b.missing(), [[0, 10]]);
   assert.deepEqual(new Assembler(10, 0).missing(1), [[0, 10]]);
+});
+
+// A Session runs one connection's exchange. A hand-driven camera: each command the session
+// writes is answered by the test, so the order of events is exact.
+function driven() {
+  const sent = [];
+  let answer = () => {};
+  const s = new Session(async text => { sent.push(text); setTimeout(() => answer(text), 0); });
+  return { s, sent, on: f => { answer = f; } };
+}
+
+test('Session: pieces before the info are kept, a lost piece is asked for again, the photo checks out', async () => {
+  const photo = new Uint8Array(fs.readFileSync(new URL('../fixtures/frame-3.jpg', import.meta.url)));
+  const all = packets(photo, 200);
+  const { s, sent, on } = driven();
+  const progress = [];
+  // Each notification arrives as its own task, as it does from a Bluetooth link.
+  const later = f => setTimeout(f, 0);
+  on(cmd => {
+    if (cmd === 'snap') {
+      s.data(all[0]);                     // before the info: kept for later
+      later(() => s.info({ state: 'sending', size: photo.length, crc: crc32(photo), width: 160, height: 120 }));
+      all.slice(1).forEach((p, i) => { if (i !== 4) later(() => s.data(p)); });   // one lost
+      later(() => s.info({ state: 'sent' }));
+    } else {
+      const [, off, len] = cmd.split(' ').map(Number);
+      later(() => s.info({ state: 'sending' }));
+      for (const p of packets(photo, 200, off, off + len)) later(() => s.data(p));
+      later(() => s.info({ state: 'sent' }));
+    }
+  });
+  const states = [];
+  const r = await s.take({ onProgress: a => progress.push(a.progress()), onState: st => states.push(st) });
+  assert.deepEqual(Buffer.from(r.bytes), Buffer.from(photo));
+  assert.equal(r.info.width, 160);
+  assert.ok(r.secs >= 0);
+  assert.deepEqual(states, ['taking']);
+  assert.equal(sent[0], 'snap');
+  assert.match(sent[1], /^resend \d+ \d+$/);
+  assert.equal(sent.length, 2);
+  assert.equal(progress.at(-1), 1);
+  assert.equal(s.busy(), false);
+});
+
+test('Session: a web password is sent first; "password needed" is flagged so the page can ask for it', async () => {
+  const { s, sent, on } = driven();
+  on(cmd => s.info(cmd.startsWith('auth ') ? { state: 'error', error: 'wrong password' } : { state: 'error', error: 'password needed: send auth <password> first' }));
+  await assert.rejects(s.take(), e => e.password === true && /password needed/.test(e.message));
+  await assert.rejects(s.take({ password: 'nope' }), e => e.password === true && /wrong password/.test(e.message));
+  assert.deepEqual(sent, ['snap', 'auth nope']);
+});
+
+test('Session: one photo at a time, and a dropped link ends it at once', async () => {
+  const { s, on } = driven();
+  on(() => {});                          // the camera never answers
+  const t = s.take();
+  assert.ok(s.busy());
+  await assert.rejects(s.take(), /already on its way/);
+  setTimeout(() => s.abort('Bluetooth disconnected'), 5);
+  await assert.rejects(t, /Bluetooth disconnected/);
+  assert.ok(!s.busy());
+  s.data(new Uint8Array(10));            // after the photo: ignored
+});
+
+test('nextResend joins gaps that are close, so a few close losses cost one round trip', () => {
+  const a = new Assembler(10000, 0);
+  const put = (off, len) => { const p = new Uint8Array(4 + len); new DataView(p.buffer).setUint32(0, off, true); a.add(p); };
+  put(0, 100); put(200, 100); put(400, 5000); put(5600, 4400);    // gaps: 100+100, 300+100, 5400+200
+  assert.deepEqual(a.missing(), [[100, 100], [300, 100], [5400, 200]]);
+  assert.deepEqual(a.nextResend(0), [100, 100]);
+  assert.deepEqual(a.nextResend(2048), [100, 300], 'the first two are 100 bytes apart');
+  assert.deepEqual(a.nextResend(6000), [100, 5500]);
+  put(0, 10000);
+  assert.equal(a.nextResend(2048), null);
+});
+
+test('Session: many scattered losses are all asked for again; a camera that sends nothing back is given up on', async () => {
+  const photo = new Uint8Array(fs.readFileSync(new URL('../fixtures/frame-4.jpg', import.meta.url)));
+  const all = packets(photo, 64);                  // ~80 small pieces
+  const later = f => setTimeout(f, 0);
+  const { s, sent, on } = driven();
+  on(cmd => {
+    if (cmd === 'snap') {
+      later(() => s.info({ state: 'sending', size: photo.length, crc: crc32(photo) }));
+      all.forEach((p, i) => { if (i % 7 !== 3) later(() => s.data(p)); });   // every 7th lost: more gaps than 6 rounds of old
+      later(() => s.info({ state: 'sent' }));
+    } else {
+      const [, off, len] = cmd.split(' ').map(Number);
+      later(() => s.info({ state: 'sending' }));
+      for (const p of packets(photo, 64, off, off + len)) later(() => s.data(p));
+      later(() => s.info({ state: 'sent' }));
+    }
+  });
+  const r = await s.take();
+  assert.deepEqual(Buffer.from(r.bytes), Buffer.from(photo));
+  const resends = sent.filter(c => c.startsWith('resend ')).length;
+  assert.ok(resends >= 1 && resends < 11, 'gaps 7 pieces (420 bytes) apart are joined: ' + resends + ' resends');
+
+  const d = driven();
+  d.on(cmd => {
+    if (cmd === 'snap') { later(() => d.s.info({ state: 'sending', size: 100, crc: 0 })); later(() => d.s.info({ state: 'sent' })); }
+    else { later(() => d.s.info({ state: 'sending' })); later(() => d.s.info({ state: 'sent' })); }   // resends bring nothing
+  });
+  await assert.rejects(d.s.take(), /still missing/);
+  assert.equal(d.sent.filter(c => c.startsWith('resend ')).length, 3, 'three empty rounds, then it stops');
 });

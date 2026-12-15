@@ -40,7 +40,7 @@ with a test that fails without it. CI runs `make test` only; run `make build` yo
 | `src/net.*` | WiFi (station, retry, AP fallback), mDNS, the HTTP API (ESPAsyncWebServer), SSE, WebSocket console, access control (password, Origin, trust) |
 | `src/jobs.*` | Recording (AVI), timelapse, motion (decode, detect, act) tasks and their JSON |
 | `src/storage.*` | SD card (SD_MMC 1-bit or SPI per board), listing, safe file operations |
-| `src/ble.cpp` | Bluetooth, started only when needed: WiFi provisioning (setup window), photos (`src/core/link.*` for the packets; `docs/js/blephoto.js` puts them back together) and the Nordic UART console. UUIDs shared with `docs/js/setup.js` and `docs/reference.html` |
+| `src/ble.cpp` | Bluetooth, started only when needed: WiFi provisioning (setup window), photos (`src/core/link.*` for the packets; `docs/js/blephoto.js` puts them back together) and the Nordic UART console. UUIDs shared with `docs/js/blecam.js` (used by `setup.js` and `multicam.js`, the Connect page's one-camera and several-camera sections) and `docs/reference.html` |
 | `src/cli.*` | The console on [xelp](https://github.com/deftio/xelp): one command table (`kCommands`), sessions for USB, Bluetooth, each WebSocket and one-shot HTTP; trust rules (`locked()`) |
 | `src/settings.*` | NVS-backed settings, debounced saves |
 | `src/device.*` | Shared state: device lock, board, id, clock, events, LED, BOOT button, and the JSON documents (`/api/info`, `capabilities`, `status`, `stats`, `camera`, `config`, `help`) |
@@ -54,6 +54,7 @@ with a test that fails without it. CI runs `make test` only; run `make build` yo
 | `docs/` | The website, no build step: `index`, `demo`, `setup`, `flash`, `api` (how each channel carries data; links into `reference` for the tables), `reference`, `docs` (renders README.md with quikdown), `404`; `site.js` (theme, styles as `bw.css` data); `js/`; `img/`; `vendor/` |
 | `tools/mock_device.js` | A pretend camera (Node, no dependencies) with the firmware's JSON shapes; used by tests |
 | `tools/pixelbrat.py` | Python client, standard library only |
+| `tools/hub/` | The hub: every camera from one computer (discovery, multiview page, a proxy that adds passwords, clock sync, timelapse in step, settings copy, SD mirroring, optional Bluetooth via `bleak`). Python standard library; its page is bitwrench (`ph_` classes). Tests in `tests/py/test_hub.py` |
 | `test/test_core/` | Native C++ unit tests (`pio test -e native`) |
 | `tests/js/`, `tests/py/`, `tests/hw/` | node:test suites, Python tests, hardware smoke test (skips without `PIXELBRAT_HOST`) |
 | `lib/bitwrench/` | Vendored bitwrench embedded bundle (gzipped bitwrench.js served at `/bitwrench.js`) |
@@ -92,7 +93,7 @@ with a test that fails without it. CI runs `make test` only; run `make build` yo
   command, and so does the simulator (`announce()` in `docs/js/sim.js`); a test checks.
 - **Keep in step:** routes (`src/core/routes.cpp` ↔ `src/net.cpp` handlers ↔ `tools/mock_device.js` ↔
   `docs/js/sim.js`); console commands (`src/cli.cpp` ↔ `src/core/help.cpp`); BLE UUIDs (`src/ble.cpp` ↔
-  `docs/js/setup.js` ↔ `docs/reference.html`); JSON shapes (`src/device.cpp`, `src/jobs.cpp`, `src/net.cpp` ↔ the
+  `docs/js/blecam.js` ↔ `docs/reference.html`); JSON shapes (`src/device.cpp`, `src/jobs.cpp`, `src/net.cpp` ↔ the
   mock ↔ the simulator ↔ `docs/js/app.js`); the version (`VERSION` only). `make test` checks most of these.
 - **Dependencies are pinned** and changed deliberately, after checking the publisher, the source repository and
   the release history. Vendored files keep their licence beside them, and `VENDOR_SHA256SUMS.txt` pins each one:

@@ -207,6 +207,89 @@ static void startMdns() {
   mdnsUp = true;
 }
 
+// ---- peers ----
+// mDNS queries block for a second or two, so they run in a task of their own; readers get the last
+// result at once. A scan starts when someone asks and the last one is older than PEERS_STALE_MS.
+#define PEERS_STALE_MS 30000
+struct Peer {
+  String name, ip, fw, board, sensor;
+  uint16_t port, stream;
+};
+static std::vector<Peer> peers;
+static SemaphoreHandle_t peersLock;
+static uint32_t peersAtMs = 0;
+static volatile bool peersScanning = false;
+static bool peersEver = false;
+
+static void peersTask(void*) {
+  std::vector<Peer> found;
+  if (mdnsUp && netStaConnected()) {
+    int n = MDNS.queryService("pixelbrat", "tcp");
+    String self = netIp();
+    for (int i = 0; i < n; i++) {
+      Peer p;
+      p.ip = MDNS.IP(i).toString();
+      if (p.ip == self) continue;
+      p.name = MDNS.hostname(i);
+      if (p.name.endsWith(".local")) p.name.remove(p.name.length() - 6);
+      p.port = MDNS.port(i);
+      p.fw = MDNS.txt(i, "fw");
+      p.board = MDNS.txt(i, "board");
+      p.sensor = MDNS.txt(i, "sensor");
+      p.stream = (uint16_t)MDNS.txt(i, "stream").toInt();
+      found.push_back(p);
+    }
+  }
+  xSemaphoreTake(peersLock, portMAX_DELAY);
+  peers.swap(found);
+  peersAtMs = millis();
+  peersEver = true;
+  xSemaphoreGive(peersLock);
+  peersScanning = false;
+  vTaskDelete(nullptr);
+}
+
+static void peersMaybeScan() {
+  if (peersScanning || !mdnsUp || !netStaConnected()) return;
+  if (peersEver && millis() - peersAtMs < PEERS_STALE_MS) return;
+  peersScanning = true;
+  if (xTaskCreatePinnedToCore(peersTask, "peers", 4096, nullptr, 1, nullptr, 0) != pdPASS) peersScanning = false;
+}
+
+void netPeersJson(JsonWriter& w) {
+  peersMaybeScan();
+  xSemaphoreTake(peersLock, portMAX_DELAY);
+  w.beginObject().key("peers").beginArray();
+  for (const Peer& p : peers) {
+    w.beginObject()
+        .kv("name", p.name.c_str())
+        .kv("host", (p.name + ".local").c_str())
+        .kv("ip", p.ip.c_str())
+        .kv("port", (unsigned)p.port)
+        .kv("fw", p.fw.c_str())
+        .kv("board", p.board.c_str())
+        .kv("sensor", p.sensor.c_str())
+        .kv("stream", (unsigned)(p.stream ? p.stream : PB_STREAM_PORT))
+        .endObject();
+  }
+  w.endArray();
+  if (peersEver) w.kv("age_ms", (unsigned long)(millis() - peersAtMs)); else w.key("age_ms").null();
+  w.kv("scanning", (bool)peersScanning).endObject();
+  xSemaphoreGive(peersLock);
+}
+
+void netPeersPrint(Print& out) {
+  peersMaybeScan();
+  if (!netStaConnected()) { out.println("not on a WiFi network: no peers to find"); return; }
+  xSemaphoreTake(peersLock, portMAX_DELAY);
+  if (!peersEver) out.println("looking for other cameras; try again in a few seconds");
+  else if (peers.empty()) out.println("no other Pixelbrat cameras found on this network");
+  for (const Peer& p : peers)
+    out.printf("%-20s %-15s fw %-8s %s, %s\n", p.name.c_str(), p.ip.c_str(), p.fw.c_str(), p.board.c_str(), p.sensor.c_str());
+  if (peersEver) out.printf("(%lu s ago%s)\n", (unsigned long)((millis() - peersAtMs) / 1000), peersScanning ? ", looking again" : "");
+  xSemaphoreGive(peersLock);
+}
+
 static void wifiLoop() {
   bool conn = netStaConnected();
   uint32_t now = millis();
@@ -634,11 +717,14 @@ static void routes() {
     snprintf(ts, sizeof ts, "%lld.%06lld", f.tsUs() / 1000000, f.tsUs() % 1000000);
     res->addHeader("X-Frame-Seq", String(f.seq()));
     res->addHeader("X-Timestamp", ts);
+    int64_t nowMs = deviceEpochMs();
+    if (nowMs >= pb::kClockValidMs)   // the frame's time on the wall clock: now, less its age
+      res->addHeader("X-Epoch-Ms", String((double)(nowMs - (esp_timer_get_time() - f.tsUs()) / 1000), 0));
     res->addHeader("X-Frame-Size", String(f.width()) + "x" + f.height());
     res->addHeader("Content-Disposition", "inline; filename=\"capture.jpg\"");
     if (saved.length()) res->addHeader("X-Saved-Path", saved);
     if (err.length()) res->addHeader("X-Save-Error", err);
-    res->addHeader("Access-Control-Expose-Headers", "X-Frame-Seq, X-Timestamp, X-Frame-Size, X-Saved-Path, X-Save-Error");
+    res->addHeader("Access-Control-Expose-Headers", "X-Frame-Seq, X-Timestamp, X-Epoch-Ms, X-Frame-Size, X-Saved-Path, X-Save-Error");
     r->send(res);
   });
 
@@ -724,13 +810,21 @@ static void routes() {
         p.intervalMs = numOr(j, "interval_ms", settings.tlInterval);
         p.count = numOr(j, "count", settings.tlCount);
         p.durationS = numOr(j, "duration_s", settings.tlDuration);
+        double at = 0;   // epoch ms does not fit a 32-bit long; a double holds it exactly
+        if (j.getNumber("at_ms", at)) p.atMs = (int64_t)at;
+        j.getBool("align", p.align);
         String err;
         if (!timelapseStart(p, err)) { sendError(r, 409, err); return; }
         settings.tlInterval = p.intervalMs;
         settings.tlCount = p.count;
         settings.tlDuration = p.durationS;
         settingsSaveSoon();
-        announce(r, "timelapse start %lu %lu %lu", (unsigned long)p.intervalMs, (unsigned long)p.count, (unsigned long)p.durationS);
+        if (p.atMs)
+          announce(r, "timelapse start %lu %lu %lu at=%.0f", (unsigned long)p.intervalMs, (unsigned long)p.count,
+                   (unsigned long)p.durationS, (double)p.atMs);
+        else
+          announce(r, "timelapse start %lu %lu %lu%s", (unsigned long)p.intervalMs, (unsigned long)p.count,
+                   (unsigned long)p.durationS, p.align ? " align" : "");
       } else if (action == "stop") {
         timelapseStop("stopped");
         announce(r, "timelapse stop");
@@ -859,6 +953,19 @@ static void routes() {
     announce(r, "changed settings (config show)");
     sendOk(r, "config", deviceConfigJson());
   });
+  server.on("/api/peers", HTTP_GET, [](AsyncWebServerRequest* r) {
+    JsonWriter w;
+    netPeersJson(w);
+    sendJson(r, 200, w.text());
+  });
+  server.on("/api/time", HTTP_GET, [](AsyncWebServerRequest* r) {
+    int64_t ms = deviceEpochMs();
+    JsonWriter w;
+    w.beginObject().kv("set", ms >= pb::kClockValidMs);
+    if (ms >= pb::kClockValidMs) w.kv("epoch_ms", (long long)ms); else w.key("epoch_ms").null();
+    w.kv("uptime_ms", (long long)(esp_timer_get_time() / 1000)).kv("ntp", settings.ntp).endObject();
+    sendJson(r, 200, w.text());
+  });
   onJson("/api/time", HTTP_POST, [](AsyncWebServerRequest* r, JsonReader& j) {
     double ms;
     if (!j.getNumber("epoch_ms", ms) || !clockValid((int64_t)(ms / 1000))) { sendError(r, 400, "epoch_ms: milliseconds since 1970 (UTC)"); return; }
@@ -921,6 +1028,7 @@ int netWsClients() { return ws.count(); }
 
 void netBegin() {
   scanLock = xSemaphoreCreateMutex();
+  peersLock = xSemaphoreCreateMutex();
   apSsid = settings.name == PB_HOSTNAME ? String(deviceId()) : settings.name;
   WiFi.persistent(false);
   WiFi.setAutoReconnect(false);   // wifiLoop() retries, gently around access point users

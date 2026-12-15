@@ -36,6 +36,10 @@ void netWifiJson(pb::JsonWriter& w, bool withScan);
 bool netScanStart();            // async; results in netWifiJson
 void netScanPrint(Print& out);  // blocking scan (console)
 bool netScanning();
+
+// ---- peers: other Pixelbrat cameras on the same WiFi, by mDNS ----
+void netPeersJson(pb::JsonWriter& w);   // the last result; starts a scan in the background when stale
+void netPeersPrint(Print& out);
 String netScanCompact(size_t maxLen);   // [["ssid",rssi,secure],...] for Bluetooth
 
 // ---- web clients ----

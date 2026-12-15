@@ -28,8 +28,10 @@
 <script src="vendor/bitwrench.umd.min.js"></script>
 <script src="site.js"></script>
 <script src="js/blephoto.js"></script>
+<script src="js/blecam.js"></script>
 <script src="js/term.js"></script>
 <script src="js/setup.js"></script>
+<script src="js/multicam.js"></script>
 <script type="application/ld+json">
 {"@context": "https://schema.org", "@graph": [
  {"@type": "WebApplication", "name": "Connect to a Pixelbrat camera", "url": "https://deftio.github.io/pixelbrat/setup.html", "description": "Connect to a Pixelbrat ESP32-S3 camera from the browser over Web Bluetooth: put it on WiFi, take photos without a network, use its console, then open its own web app on your network.",
@@ -41,7 +43,7 @@
 
 <header class="ps_topnav">
   <nav class="ps_topnav_in" aria-label="Main">
-    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.3</span></a>
+    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.4</span></a>
     <div class="ps_tabs">
       <a href="./" class="ps_tab">Home</a>
       <a href="demo.html" class="ps_tab">Demo</a>
@@ -61,7 +63,7 @@
 
 <div class="ps_pagehead"><div class="ps_pagehead_in">
   <h1>Connect to a Pixelbrat camera</h1>
-  <p>Reach a real Pixelbrat from this page over Bluetooth: put it on WiFi, take photos, use its console. Then open its own web app on your network. Nothing leaves your browser except to the camera.</p>
+  <p>Reach a real Pixelbrat from this page over Bluetooth: put it on WiFi, take photos, use its console. Then open its own web app on your network. Nothing leaves your browser except to the camera. Several cameras? <a href="#multi">Connect them together</a>.</p>
 </div></div>
 
 <main class="ps_main">
@@ -122,6 +124,15 @@
     </div>
   </section>
 
+  <section id="multi" class="ps_card" aria-labelledby="mc-h">
+    <div class="ps_card_head"><h2 id="mc-h">Several cameras</h2></div>
+    <div class="ps_card_body">
+      <p>Hold Bluetooth links to several cameras from this page: see each one's state, and take a photo from all of them with one click. Separate from the single camera above: add each camera here.</p>
+      <div class="ps_note ps_small">Needs Chrome or Edge with Web Bluetooth. Each camera is added through its own device picker, one click each: a page cannot choose devices for you. Your computer's Bluetooth adapter limits how many stay connected at once, often around 5 to 7 and fewer on some. The cameras share one radio, so the more of them send photos at the same time, the slower each one comes. Each camera needs its Bluetooth on (see <a href="#su-other-h">when Bluetooth is on</a>).</div>
+      <div id="mc-ui"></div>
+    </div>
+  </section>
+
   <section class="ps_card" aria-labelledby="su-other-h">
     <div class="ps_card_head"><h2 id="su-other-h">When Bluetooth is on, and other ways in</h2></div>
     <div class="ps_card_body">
@@ -158,7 +169,7 @@ wifi status</pre>
 
 <footer class="ps_footer">
   <div class="ps_footer_in">
-    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.3 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
+    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.4 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
     <nav class="ps_footer_links" aria-label="Footer">
       <a href="./">Home</a><a href="demo.html">Demo</a><a href="setup.html">Connect</a><a href="flash.html">Flash</a><a href="api.html">API</a><a href="reference.html">Reference</a><a href="docs.html">Docs</a><a href="https://github.com/deftio/pixelbrat">GitHub</a><a href="llms.txt">llms.txt</a>
     </nav>

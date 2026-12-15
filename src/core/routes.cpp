@@ -27,7 +27,7 @@ const Route ROUTES[] = {
      "JSON: {\"action\": \"start\" | \"stop\", \"seconds\": 0, \"fps\": 0}"},
     {"GET", "/api/timelapse", "timelapse status", ""},
     {"POST", "/api/timelapse", "configure, start or stop a timelapse",
-     "JSON: {\"action\": \"start\" | \"stop\", \"interval_ms\": 5000, \"count\": 0, \"duration_s\": 0}"},
+     "JSON: {\"action\": \"start\" | \"stop\", \"interval_ms\": 5000, \"count\": 0, \"duration_s\": 0, \"align\": false, \"at_ms\": 0} (align, at_ms: start in step with other cameras; need the clock set)"},
     {"GET", "/api/motion", "motion detection settings and state", ""},
     {"POST", "/api/motion", "configure motion detection",
      "JSON: {\"enabled\": true, \"threshold\": 25, \"area\": 2.0, \"cooldown_s\": 10, \"interval_ms\": 250, "
@@ -38,7 +38,9 @@ const Route ROUTES[] = {
     {"GET", "/api/config", "device configuration (never secrets)", ""},
     {"POST", "/api/config", "update configuration",
      "JSON: {\"name\": \"...\", \"ap_fallback\": true, \"cors\": false, \"ntp\": false, \"save\": true}"},
+    {"GET", "/api/time", "the device clock: set, epoch_ms (null when not set), uptime_ms, ntp", ""},
     {"POST", "/api/time", "set the device clock", "JSON: {\"epoch_ms\": 1765540800000}"},
+    {"GET", "/api/peers", "other Pixelbrat cameras on this WiFi, found by mDNS (the last result; looks again after 30 s)", ""},
     {"GET", "/api/help", "console command discovery (the same text as `help`)", "query: topic=cam resolution"},
     {"POST", "/api/cli", "run one console command and return its output", "JSON: {\"cmd\": \"cam status\"}"},
     {"GET", "/api/events", "Server-Sent Events: status, motion, record, timelapse, storage, log", ""},

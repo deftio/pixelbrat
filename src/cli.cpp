@@ -542,7 +542,10 @@ static void cmdRecord(XelpArduino& c, int argc, const char** argv) {
 
 static void printTimelapse(XelpArduino& c) {
   TimelapseStatus s = timelapseStatus();
-  if (s.active)
+  if (s.active && s.shots == 0 && s.firstAtMs)
+    c.printf("timelapse to %s every %lu ms: first photo in %lu ms\n", s.dir.c_str(), (unsigned long)s.plan.intervalMs,
+             (unsigned long)s.nextInMs);
+  else if (s.active)
     c.printf("timelapse to %s every %lu ms: %lu photos, next in %lu ms (limit: %lu photos, %lu s; 0 = none)\n",
              s.dir.c_str(), (unsigned long)s.plan.intervalMs, (unsigned long)s.shots, (unsigned long)s.nextInMs,
              (unsigned long)s.plan.count, (unsigned long)s.plan.durationS);
@@ -558,8 +561,19 @@ static void cmdTimelapse(XelpArduino& c, int argc, const char** argv) {
   if (is(argv[1], "stop")) { timelapseStop("stopped"); printTimelapse(c); return; }
   if (is(argv[1], "start") && argc >= 3) {
     TimelapsePlan p;
-    if (!parseUint(argv[2], p.intervalMs) || (argc >= 4 && !parseUint(argv[3], p.count)) ||
-        (argc >= 5 && !parseUint(argv[4], p.durationS))) {
+    // The numbers come first; "align" or "at=<epoch ms>" may end the line.
+    int n = argc;
+    if (n >= 4 && is(argv[n - 1], "align")) {
+      p.align = true;
+      n--;
+    } else if (n >= 4 && !strncmp(argv[n - 1], "at=", 3)) {
+      char* end = nullptr;
+      p.atMs = strtoll(argv[n - 1] + 3, &end, 10);
+      if (!end || *end || p.atMs <= 0) { usage(c, "timelapse"); return; }
+      n--;
+    }
+    if (!parseUint(argv[2], p.intervalMs) || (n >= 4 && !parseUint(argv[3], p.count)) ||
+        (n >= 5 && !parseUint(argv[4], p.durationS)) || n > 5) {
       usage(c, "timelapse");
       return;
     }
@@ -832,6 +846,12 @@ static void cmdConfig(XelpArduino& c, int argc, const char** argv) {
   }
 }
 
+static void cmdPeers(XelpArduino& c, int argc, const char** argv) {
+  (void)argc;
+  (void)argv;
+  netPeersPrint(c);
+}
+
 static void cmdTime(XelpArduino& c, int argc, const char** argv) {
   if (argc >= 3 && is(argv[1], "set")) {
     uint32_t s;
@@ -925,6 +945,7 @@ static XelpArduino::Cmd kCommands[] = {
     CMD(cmdName, "name"),
     CMD(cmdConfig, "config"),
     CMD(cmdTime, "time"),
+    CMD(cmdPeers, "peers"),
     CMD(cmdAuth, "auth"),
     CMD(cmdBoard, "board"),
     XELP_FUNC_ENTRY_LAST,

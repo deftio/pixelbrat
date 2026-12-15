@@ -229,6 +229,23 @@
     '.ps_check': { cursor: 'pointer' },
     '.ps_check input': { marginRight: '6px', verticalAlign: '-2px' },
     '.ps_photo': { display: 'block', width: '100%', height: 'auto', marginTop: '10px', borderRadius: '8px', border: '1px solid var(--ps-border)' },
+    // Several cameras on the Connect page: a card per camera, side by side
+    '.ps_cam_bar': { alignItems: 'center' },
+    '.ps_cam_at': { display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '14px', color: 'var(--ps-muted)' },
+    '.ps_cam_sel': { width: 'auto', padding: '7px 8px' },
+    '.ps_camgrid': { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 270px), 1fr))', gap: '14px', marginTop: '14px' },
+    '.ps_camgrid:empty': { display: 'none' },
+    '.ps_cam': { minWidth: 0, display: 'flex', flexDirection: 'column', padding: '12px 14px', borderRadius: '8px', background: 'var(--ps-surface-2)', border: '1px solid var(--ps-border)' },
+    '.ps_cam_head': { display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' },
+    '.ps_cam_head .ps_dot': { width: '11px', height: '11px' },
+    '.ps_cam_title': { minWidth: 0, overflowWrap: 'anywhere' },
+    '.ps_cam .ps_cam_head h3': { fontSize: '15px', margin: 0 },
+    '.ps_cam_facts': { display: 'grid', alignContent: 'start', flex: '1 0 auto', gap: '3px', margin: '0 0 10px', overflowWrap: 'anywhere' },   // photos line up across a row
+    '.ps_cam_facts .ps_fact_k': { marginRight: '4px' },
+    '.ps_cam .ps_actions': { gap: '8px' },
+    '.ps_cam .ps_btn': { padding: '6px 12px', fontSize: '13.5px' },
+    '.ps_cam .ps_progress': { margin: '10px 0 4px' },
+    '.ps_cam_dl': { marginTop: '8px', alignSelf: 'flex-start' },
     '@media (max-width: 600px)': {
       '.ps_topnav .pb_ver': { display: 'none' },
       '.ps_topnav a.ps_conn': { padding: '5px 8px' },

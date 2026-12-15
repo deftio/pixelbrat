@@ -29,6 +29,7 @@ const char* deviceId();             // "pixelbrat-3c84a1" style: name prefix + M
 uint32_t deviceUptimeS();
 bool devicePsram();
 int64_t deviceEpoch();              // seconds; < 2024 means the clock is not set
+int64_t deviceEpochMs();            // the same in milliseconds
 void deviceSetEpochMs(int64_t ms);
 void deviceRebootSoon(uint32_t ms = 500);
 void deviceLoop();                  // LED, button, pending reboot

@@ -78,10 +78,14 @@ const HelpEntry HELP[] = {
      "Records to /videos/<time>.avi while it runs, with or without a browser attached. Files roll over\n"
      "at 1 GB. Needs a mounted SD card; without one, record in the browser instead.",
      "record start\nrecord start 60 10"},
-    {"timelapse", "photos at an interval to the SD card", "timelapse start <interval_ms> [count] [duration_s]\ntimelapse stop\ntimelapse status",
+    {"timelapse", "photos at an interval to the SD card",
+     "timelapse start <interval_ms> [count] [duration_s] [align | at=<epoch_ms>]\ntimelapse stop\ntimelapse status",
      "Saves /timelapse/<time>/frame_00001.jpg, ... Stops after count photos or duration seconds\n"
-     "(0 = no limit). Runs without a browser. Needs a mounted SD card.",
-     "timelapse start 5000\ntimelapse start 60000 0 86400"},
+     "(0 = no limit). Runs without a browser. Needs a mounted SD card.\n"
+     "align: the first photo at the next whole multiple of the interval on the clock, so cameras with\n"
+     "synchronised clocks and the same interval shoot together. at=: the first photo at that time.\n"
+     "Both need the clock set (time).",
+     "timelapse start 5000\ntimelapse start 60000 0 86400\ntimelapse start 10000 0 0 align"},
     {"motion", "motion-triggered capture: enable, threshold, area, action", "motion enable | disable | status\n"
      "motion threshold <1-255>\nmotion area <0.1-100 %>\nmotion cooldown <seconds>\nmotion interval <ms>\n"
      "motion action event | photo | clip [seconds]\nmotion roi <x> <y> <w> <h>   (fractions 0-1)\nmotion roi off",
@@ -132,7 +136,13 @@ const HelpEntry HELP[] = {
      ""},
     {"time", "device clock: show, set, NTP", "time\ntime set <epoch seconds>\ntime ntp on | off",
      "File names use the clock (UTC) when it is set. The web app sets it from your browser when it connects;\n"
-     "NTP is off by default (no outside services unless you ask).",
+     "NTP is off by default (no outside services unless you ask).\n"
+     "Cameras that should shoot together (timelapse align) need their clocks set from one source:\n"
+     "the hub, NTP, or POST /api/time.",
+     ""},
+    {"peers", "other Pixelbrat cameras on this WiFi (mDNS)", "peers",
+     "Lists the cameras found by mDNS (_pixelbrat._tcp), not this one. Looks again when the last look\n"
+     "is older than 30 s; the answer then comes on the next call. Empty when not on a WiFi network.",
      ""},
     {"auth", "web password: status, set, off", "auth status\nauth set <password>\nauth off",
      "With a password set, the web app, the API and the stream ask for it (HTTP Basic, user name ignored).\n"

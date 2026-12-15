@@ -4,7 +4,7 @@
 Flash it on a Seeed Studio XIAO ESP32S3 Sense, an ESP32-S3-EYE, a Freenove ESP32-S3 CAM or a similar board.
 Then watch, capture, record, timelapse and filter in any browser, or drive it from a script over HTTP, USB or Bluetooth.
 
-[![Version](https://img.shields.io/badge/version-0.1.3-0891b2.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.4-0891b2.svg)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-BSD--2--Clause-blue.svg)](LICENSE)
 [![CI](https://github.com/deftio/pixelbrat/actions/workflows/ci.yml/badge.svg)](https://github.com/deftio/pixelbrat/actions/workflows/ci.yml)
 [![Platform](https://img.shields.io/badge/ESP32--S3-PlatformIO-teal.svg)](platformio.ini)
@@ -84,7 +84,8 @@ Open the camera's address in a browser. The views:
 | **Live** | The stream with resolution, frame rate and frame number on it; snapshot, save to SD, record, fullscreen; the video and photo resolutions, and every camera control the sensor supports, grouped, with its range |
 | **Capture** | Fresh photos at the photo resolution, single or burst, kept in the tab or saved to the card |
 | **Record** | Recording on the camera (time limit, frame-rate cap), recording in the browser, and the motion trigger |
-| **Timelapse** | On the camera, or in the browser with the video made there |
+| **Timelapse** | On the camera, or in the browser with the video made there; on the camera, optionally in step with other cameras |
+| **Cameras** | The other Pixelbrat cameras on the same WiFi (found by mDNS) or added by address, with their live pictures side by side |
 | **Files** | The SD card: browse, preview photos, play AVI recordings in the page, download, delete; mount or format the card |
 | **Filters** | The filter chain, presets, a kernel editor, side-by-side view, histogram, ASCII view; save a PNG or record the filtered video |
 | **Settings** | Name; WiFi (which network it is on, your WiFi or its own network only, join another, the access point's password); access point fallback, CORS, the clock, the stream |
@@ -154,6 +155,7 @@ one command at a time.
 | `name` | device name: mDNS (`<name>.local`), Bluetooth and access point |
 | `config` | settings: show, save, reset |
 | `time` | device clock: show, set, NTP |
+| `peers` | other Pixelbrat cameras on this WiFi (mDNS) |
 | `auth` | web password: status, set, off |
 | `board` | board profile: pins, SD wiring, LED |
 
@@ -190,9 +192,11 @@ ffplay http://pixelbrat.local:81/stream                           # the stream
 | `GET /api/info`, `/api/capabilities`, `/api/status`, `/api/stats` | who it is, what it can do, what it is doing, how well |
 | `GET`, `POST /api/camera` | video and photo resolutions (`resolution`, `still_resolution`), frame rate and every control, with ranges and defaults |
 | `GET /api/resolutions`, `/api/framerates` | the sizes this sensor offers, and the frame rate presets |
-| `GET /capture` | a photo at the photo resolution; `?save=1` also saves it; `?still=0` returns the latest video frame instead (fast); headers carry the size, frame number and timestamp |
+| `GET /capture` | a photo at the photo resolution; `?save=1` also saves it; `?still=0` returns the latest video frame instead (fast); headers carry the size, frame number and timestamp, and `X-Epoch-Ms` when the clock is set |
 | `GET /api/stream` | the stream's URL (port 81), with a token when a password is set |
-| `GET`, `POST /api/record`, `/api/timelapse`, `/api/motion` | start, stop, configure, status |
+| `GET`, `POST /api/record`, `/api/timelapse`, `/api/motion` | start, stop, configure, status; a timelapse can start in step with other cameras (`"align": true` or `"at_ms"`) |
+| `GET`, `POST /api/time` | the clock: read it (to measure a camera's offset) and set it |
+| `GET /api/peers` | other Pixelbrat cameras on the same WiFi, found by mDNS |
 | `GET /api/files?path=/videos`, `GET`, `DELETE /files/<path>`, `GET /api/storage` | the SD card |
 | `GET`, `POST /api/wifi` | which network it is on, why it is not, a scan; join, try again (`{"retry": true}`), forget, the access point and its password (`{"ap_password": "..."}`) |
 | `GET`, `POST /api/config` | name, access point fallback, CORS, the clock, the stream |
@@ -208,6 +212,18 @@ python3 tools/pixelbrat.py pixelbrat.local snap shot.jpg
 python3 tools/pixelbrat.py pixelbrat.local stream clip.mjpeg --seconds 10
 python3 tools/pixelbrat.py pixelbrat.local cli "cam controls"
 ```
+
+## The hub: every camera on one page
+
+`tools/hub/pixelbrat_hub.py` runs on a computer at home (a Raspberry Pi is ideal; Mac, Linux and Windows work)
+and reaches all your cameras at once. It finds them by mDNS, by a config file and through each camera's
+`/api/peers`, and serves one page with every live picture and its state. From there, or the command line:
+a photo from every camera at once, a timelapse that shoots on the same instants on every camera, clocks kept
+in step, one camera's settings copied to the others, and every SD card mirrored to a folder. It adds the
+cameras' passwords itself, so the browser needs none; it listens only on the computer it runs on unless you
+share it, and then asks for a password of its own. Python 3.9+, standard library only (Bluetooth commands
+need `bleak`). `python3 tools/hub/pixelbrat_hub.py serve`, then open http://127.0.0.1:8090/.
+Details, security and a systemd unit for a Pi: [tools/hub/README.md](tools/hub/README.md).
 
 ## Files on the SD card
 
@@ -341,7 +357,7 @@ What the camera and the website do with your data: [PRIVACY.md](PRIVACY.md) (in 
 
 ## Version and licence
 
-**Version 0.1.3**. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+**Version 0.1.4**. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 Pixelbrat is © 2026 M. A. Chatterjee ([deftio](https://github.com/deftio)), released under the [BSD-2-Clause licence](LICENSE).
 It is built with other people's code, which keeps its own licence: bitwrench, quikdown and xelp (BSD-2-Clause), esp32-camera and the Arduino-ESP32 core (Apache-2.0 and LGPL), ESPAsyncWebServer and AsyncTCP (LGPL), and on the website's Flash page esptool-js (Apache-2.0) and pako (MIT).
