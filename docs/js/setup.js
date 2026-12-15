@@ -22,50 +22,86 @@
   var CLOSED = 'The camera is not accepting WiFi changes right now (its setup window is closed). ' +
     'Hold BOOT on the camera for 3 seconds, or type ble open at its USB console, then try again within 5 minutes.';
   var STORE = 'pb-camera';
-  var $ = function (id) { return document.getElementById(id); };
   function say(t) { bw.patch('su-msg', t || ''); }
   function connected() { return !!(dev && dev.gatt && dev.gatt.connected); }
+  function val(id) { var e = bw.el(id); return e ? e.value : ''; }
+  // What the user typed lives in the input's value property; bw.patch(ref, { value }) sets the
+  // attribute instead (bitwrench #157), so this sets the property.
+  function setVal(id, v) { var e = bw.el(id); if (e) e.value = v; }
+
+  // ---------------- the page's controls, as TACOs with their handlers ----------------
+  function btn(id, text, onclick, kind, attrs) {
+    return { t: 'button', a: Object.assign({ type: 'button', id: id, class: 'ps_btn ps_btn_' + (kind || 'dark'), onclick: onclick }, attrs), c: text };
+  }
+  function field(id, label, attrs) {
+    return { t: 'label', a: { class: 'ps_field', for: id }, c: [{ t: 'span', c: label },
+      { t: 'input', a: Object.assign({ id: id, class: 'ps_input', autocomplete: 'off', spellcheck: 'false' }, attrs) }] };
+  }
+  function conKey(e) {
+    if (term.pageKeys(e)) return;
+    if (e.key === 'Enter') { send(e.target.value); e.target.value = ''; }
+    else if (e.key === 'ArrowUp' && hist.length) { hpos = hpos < 0 ? hist.length - 1 : Math.max(0, hpos - 1); e.target.value = hist[hpos]; e.preventDefault(); }
+    else if (e.key === 'ArrowDown' && hpos >= 0) { hpos++; e.target.value = hpos < hist.length ? hist[hpos] : ''; if (hpos >= hist.length) hpos = -1; e.preventDefault(); }
+  }
+
+  function build(ble) {
+    var saved = remembered();
+    bw.patch('su-unsupported', { hidden: ble });
+    bw.mount('#su-conn-ui', [
+      btn('su-connect', 'Connect over Bluetooth', connect, 'primary', { disabled: !ble }),
+      btn('su-disconnect', 'Disconnect', disconnect, 'dark', { hidden: true })]);
+    bw.mount('#su-photo-ui', [
+      { t: 'div', a: { class: 'ps_actions' }, c: [btn('su-snap', 'Take a photo', snap, 'primary', { disabled: true }),
+        { t: 'a', a: { id: 'su-photo-dl', class: 'ps_btn ps_btn_dark', hidden: true }, c: 'Download' }] },
+      { t: 'div', a: { id: 'su-photo-auth', class: 'ps_field', hidden: true }, c: [
+        { t: 'label', a: { for: 'su-photo-pass' }, c: { t: 'span', c: 'This camera has a web password; photos need it too' } },
+        { t: 'input', a: { id: 'su-photo-pass', type: 'password', class: 'ps_input', autocomplete: 'off', spellcheck: 'false' } }] },
+      { t: 'div', a: { class: 'ps_progress', 'aria-hidden': 'true' }, c: { t: 'div', a: { id: 'su-photo-bar', class: 'ps_progress_bar', style: 'width:0%' } } },
+      { t: 'div', a: { id: 'su-photo-msg', class: 'ps_status', role: 'status' } },
+      { t: 'img', a: { id: 'su-photo-img', class: 'ps_photo', alt: 'The photo taken over Bluetooth', hidden: true } }]);
+    bw.mount('#su-wifi-ui', [
+      { t: 'div', a: { class: 'ps_actions' }, c: [btn('su-scan', 'Scan for networks', scan), ' ', { t: 'span', a: { id: 'su-scan-state', class: 'ps_muted' } }] },
+      { t: 'div', a: { id: 'su-nets', class: 'ps_nets' } },
+      field('su-ssid', 'Network name (SSID): 2.4 GHz only', { type: 'text', placeholder: 'MyNetwork' }),
+      field('su-pass', 'Password', { type: 'password', placeholder: 'leave empty for an open network' }),
+      { t: 'div', a: { class: 'ps_actions' }, c: [
+        btn('su-save', 'Save and connect', save, 'primary'),
+        btn('su-retry', 'Try saved WiFi again', retry, 'dark', { hidden: true }),
+        btn('su-aponly', 'Use its own network only', apOnly, 'dark', { disabled: true }),
+        btn('su-forget', 'Forget saved WiFi', forget)] }]);
+    bw.mount('#su-ap-ui', [
+      field('su-appass', 'New access point password (8 to 63 characters)', { type: 'password', autocomplete: 'new-password', minlength: 8, maxlength: 63 }),
+      { t: 'div', a: { class: 'ps_actions' }, c: btn('su-apset', 'Set access point password', setApPass) }]);
+    bw.mount('#su-open-ui', [
+      { t: 'input', a: { id: 'su-addr', class: 'ps_input', style: 'flex:1;min-width:200px', placeholder: '192.168.1.40 or pixelbrat-f99e34.local',
+        autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Camera address', value: saved ? saved.ip || saved.host || '' : '',
+        onkeydown: function (e) { if (e.key === 'Enter') openApp(e.target.value); } } },
+      btn('su-open', 'Open the camera\'s app', function () { openApp(val('su-addr')); }, 'primary')]);
+    bw.mount('#su-console-ui', [
+      PixelbratTerm.view({ id: 'su-console', 'class': 'ps_console', label: 'Console output', rows: 16,
+        onclick: function () { if (!String(getSelection())) bw.el('su-con-in').focus(); } }),
+      { t: 'div', a: { class: 'ps_actions' }, c: [
+        { t: 'input', a: { id: 'su-con-in', class: 'ps_input', style: 'flex:1;font-family:ui-monospace,Menlo,monospace', placeholder: 'command',
+          autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Command', onkeydown: conKey } },
+        btn('su-con-send', 'Send', function () { send(val('su-con-in')); setVal('su-con-in', ''); }, 'primary')] }]);
+    term = bw.el('su-console').bw;
+  }
 
   document.addEventListener('DOMContentLoaded', function () {
-    if (!(navigator.bluetooth && navigator.bluetooth.requestDevice)) {
-      $('su-unsupported').hidden = false;
-      $('su-connect').disabled = true;
-    }
-    $('su-connect').addEventListener('click', connect);
-    $('su-disconnect').addEventListener('click', disconnect);
-    $('su-scan').addEventListener('click', scan);
-    $('su-save').addEventListener('click', save);
-    $('su-forget').addEventListener('click', forget);
-    $('su-retry').addEventListener('click', retry);
-    $('su-apset').addEventListener('click', setApPass);
-    $('su-aponly').addEventListener('click', apOnly);
-    $('su-snap').addEventListener('click', snap);
-    term = PixelbratTerm.create($('su-console'), { rows: 16 });
-    $('su-console').addEventListener('click', function () { if (!String(window.getSelection())) $('su-con-in').focus(); });
-    $('su-con-in').addEventListener('keydown', function (e) {
-      if (term.pageKeys(e)) return;
-      if (e.key === 'Enter') { send(e.target.value); e.target.value = ''; }
-      else if (e.key === 'ArrowUp' && hist.length) { hpos = hpos < 0 ? hist.length - 1 : Math.max(0, hpos - 1); e.target.value = hist[hpos]; e.preventDefault(); }
-      else if (e.key === 'ArrowDown' && hpos >= 0) { hpos++; e.target.value = hpos < hist.length ? hist[hpos] : ''; if (hpos >= hist.length) hpos = -1; e.preventDefault(); }
-    });
-    $('su-con-send').addEventListener('click', function () { send($('su-con-in').value); $('su-con-in').value = ''; });
-    $('su-open').addEventListener('click', function () { openApp($('su-addr').value); });
-    $('su-addr').addEventListener('keydown', function (e) { if (e.key === 'Enter') openApp(e.target.value); });
-    var saved = remembered();
-    if (saved) $('su-addr').value = saved.ip || saved.host || '';
+    build(!!(navigator.bluetooth && navigator.bluetooth.requestDevice));
     showRemembered();
     render();
     // Leaving the page ends the Bluetooth link: ask first.
-    window.addEventListener('beforeunload', function (e) { if (connected()) { e.preventDefault(); e.returnValue = ''; } });
+    addEventListener('beforeunload', function (e) { if (connected()) { e.preventDefault(); e.returnValue = ''; } });
   });
 
   // ---------------- connection state, shown in one place ----------------
   function render() {
     var on = connected(), s = last;
-    $('su-connect').hidden = on;
-    $('su-disconnect').hidden = !on;
-    $('su-snap').disabled = !on || !!job;
-    $('su-dot').className = 'ps_dot ' + (on ? 'ps_dot_on' : 'ps_dot_off');
+    bw.patch('su-connect', { hidden: on });
+    bw.patch('su-disconnect', { hidden: !on });
+    bw.patch('su-snap', { disabled: !on || !!job });
+    bw.patch('su-dot', { class: 'ps_dot ' + (on ? 'ps_dot_on' : 'ps_dot_off') });
     bw.patch('su-head', on ? 'Connected over Bluetooth to ' + dev.name : 'Not connected');
     bw.patch('su-sub', on ? 'This page holds the Bluetooth link: it ends if you leave or close the page.'
       : 'Bluetooth reaches about 10 m and needs no network. The link lasts while this page is open.');
@@ -79,13 +115,10 @@
       else if (s.ap) app = ['on its own network: join ', { t: 'code', c: s.ap_name || dev.name }, ', then open ', { t: 'code', c: 'http://192.168.4.1/' }];
       else app = 'once the camera is on your WiFi';
     }
-    var retry = $('su-retry');
-    if (retry) {
-      retry.hidden = !(on && s && s.ssid && s.state !== 'connected');
-      retry.textContent = s && s.ssid ? (s.ap_only ? 'Join "' + s.ssid + '" again' : 'Try "' + s.ssid + '" again') : 'Try saved WiFi again';
-    }
-    var aponly = $('su-aponly');
-    if (aponly) { aponly.disabled = !on || !s || !!s.ap_only; aponly.textContent = s && s.ap_only ? 'On its own network only' : 'Use its own network only'; }
+    bw.patch('su-retry', { hidden: !(on && s && s.ssid && s.state !== 'connected') });
+    bw.patch('su-retry', s && s.ssid ? (s.ap_only ? 'Join "' + s.ssid + '" again' : 'Try "' + s.ssid + '" again') : 'Try saved WiFi again');
+    bw.patch('su-aponly', { disabled: !on || !s || !!s.ap_only });
+    bw.patch('su-aponly', s && s.ap_only ? 'On its own network only' : 'Use its own network only');
     if (on) bw.mount('#su-facts', [fact('Bluetooth', bt), fact('Camera', cameraText(s)), fact('Frame rate', rateText(s)), fact('WiFi', wifi), fact('Camera app', app)]);
     else bw.clear('#su-facts');
     // Bluetooth slows WiFi; by default it turns itself off once WiFi is up and nothing is connected.
@@ -197,7 +230,7 @@
     try { s = JSON.parse(dec.decode(await chars.status.readValue())); } catch (e) { return null; }
     last = s;
     if (s.refused) say(CLOSED);
-    if (s.ssid && !$('su-ssid').value) $('su-ssid').value = s.ssid;
+    if (s.ssid && !val('su-ssid')) setVal('su-ssid', s.ssid);
     bw.patch('su-window', s.setup === false ? 'Setup window: closed. Hold BOOT on the camera for 3 seconds to change WiFi.' : s.setup ? 'Setup window: open.' : '');
     if (s.state === 'connected' && s.ip) remember({ name: dev.name, ip: s.ip, host: s.host ? s.host + '.local' : '', ssid: s.ssid, seen: Date.now() });
     if (s.scanning === undefined && scanTimer) { clearTimeout(scanTimer); scanTimer = null; showNets(); }
@@ -228,13 +261,13 @@
     var list = [];
     try { list = JSON.parse(dec.decode(await chars.nets.readValue())); } catch (e) { /* empty */ }
     bw.mount('#su-nets', list.length ? list.map(function (n) {
-      return { t: 'button', a: { type: 'button', class: 'ps_btn ps_btn_dark', onclick: function () { $('su-ssid').value = n[0]; $('su-pass').focus(); } },
+      return { t: 'button', a: { type: 'button', class: 'ps_btn ps_btn_dark', onclick: function () { setVal('su-ssid', n[0]); bw.el('su-pass').focus(); } },
         c: [{ t: 'span', c: n[0] }, { t: 'span', a: { class: 'ps_muted' }, c: (n[2] ? '🔒 ' : '') + n[1] + ' dBm' + (n[1] < -80 ? ' · weak' : '') }] };
     }) : { t: 'span', a: { class: 'ps_muted' }, c: 'No networks found.' });
   }
 
   async function save() {
-    var ssid = $('su-ssid').value, pass = $('su-pass').value;
+    var ssid = val('su-ssid'), pass = val('su-pass');
     if (!ssid) return say('Enter a network name.');
     if (!(await canChange())) return;
     try {
@@ -242,7 +275,7 @@
       await write('pass', pass);
       await write('cmd', 'connect');
       act('Save and connect', 'wifi connect "' + ssid + '"' + (pass ? ' ********' : ''));
-      $('su-pass').value = '';
+      setVal('su-pass', '');
       say('Sent. Waiting for the camera to join "' + ssid + '"…');
     } catch (e) { say('Write failed: ' + e.message + '. Is the setup window still open? Hold BOOT on the camera for 3 seconds.'); }
   }
@@ -262,14 +295,14 @@
   // A new password for the camera's own network: the password characteristic carries it, then
   // the command applies it (the camera restarts its access point with it at once).
   async function setApPass() {
-    var pw = $('su-appass').value;
+    var pw = val('su-appass');
     if (pw.length < 8 || pw.length > 63) return say('The access point password needs 8 to 63 characters.');
     if (!(await canChange())) return;
     try {
       await write('pass', pw);
       await write('cmd', 'ap password');
       act('Set access point password', 'wifi ap password ********');
-      $('su-appass').value = '';
+      setVal('su-appass', '');
       say(last && last.ap ? 'Saved: the camera\'s own network restarts with the new password now. Join it again with that password.'
         : 'Saved: the camera\'s own network uses it when it starts.');
     } catch (e) { say('Write failed: ' + e.message + '. Is the setup window still open? Hold BOOT on the camera for 3 seconds.'); }
@@ -341,7 +374,7 @@
     render();
     bw.patch('su-photo-bar', { style: 'width:0%' });
     try {
-      var pw = $('su-photo-pass').value;
+      var pw = val('su-photo-pass');
       if (pw) {
         var waitAuth = nextInfo(['ready']);
         await ctrl('auth ' + pw);
@@ -353,7 +386,7 @@
       await ctrl('snap');
       var info = await waitStart;
       if (info.state === 'error') {
-        if (/password/.test(info.error)) $('su-photo-auth').hidden = false;
+        if (/password/.test(info.error)) bw.patch('su-photo-auth', { hidden: false });
         throw new Error(info.error);
       }
       job.asm = new PixelbratBlePhoto.Assembler(info.size, info.crc);
@@ -384,14 +417,12 @@
   }
 
   function showPhoto(bytes, info, secs) {
-    var img = $('su-photo-img'), dl = $('su-photo-dl');
-    if (img.src.indexOf('blob:') === 0) URL.revokeObjectURL(img.src);
+    var old = bw.el('su-photo-img').getAttribute('src');
+    if (old && old.indexOf('blob:') === 0) URL.revokeObjectURL(old);
     var url = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
-    img.src = url;
-    img.hidden = false;
-    dl.href = url;
-    dl.download = (dev ? dev.name : 'pixelbrat') + '-' + new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19) + '.jpg';
-    dl.hidden = false;
+    bw.patch('su-photo-img', { src: url, hidden: false });
+    bw.patch('su-photo-dl', { href: url, hidden: false,
+      download: (dev ? dev.name : 'pixelbrat') + '-' + new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19) + '.jpg' });
     lastPhoto = { w: info.width, h: info.height, secs: secs };
     bw.patch('su-photo-bar', { style: 'width:100%' });
     bw.patch('su-photo-msg', info.width + '×' + info.height + ' · ' + Math.round(info.size / 1024) + ' KB in ' + secs.toFixed(1) + ' s (' +
@@ -402,7 +433,7 @@
   function remembered() { try { return JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { return null; } }
   function remember(c) {
     try { localStorage.setItem(STORE, JSON.stringify(c)); } catch (e) { /* private mode */ }
-    if (!$('su-addr').value) $('su-addr').value = c.ip;
+    if (!val('su-addr')) setVal('su-addr', c.ip);
     showRemembered();
   }
   function showRemembered() {

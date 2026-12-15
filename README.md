@@ -4,7 +4,7 @@
 Flash it on a Seeed Studio XIAO ESP32S3 Sense, an ESP32-S3-EYE, a Freenove ESP32-S3 CAM or a similar board.
 Then watch, capture, record, timelapse and filter in any browser, or drive it from a script over HTTP, USB or Bluetooth.
 
-[![Version](https://img.shields.io/badge/version-0.1.1-0891b2.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.2-0891b2.svg)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-BSD--2--Clause-blue.svg)](LICENSE)
 [![CI](https://github.com/deftio/pixelbrat/actions/workflows/ci.yml/badge.svg)](https://github.com/deftio/pixelbrat/actions/workflows/ci.yml)
 [![Platform](https://img.shields.io/badge/ESP32--S3-PlatformIO-teal.svg)](platformio.ini)
@@ -13,6 +13,7 @@ Then watch, capture, record, timelapse and filter in any browser, or drive it fr
 [Demo](https://deftio.github.io/pixelbrat/demo.html) ·
 [Connect](https://deftio.github.io/pixelbrat/setup.html) ·
 [Flash](https://deftio.github.io/pixelbrat/flash.html) ·
+[API](https://deftio.github.io/pixelbrat/api.html) ·
 [Reference](https://deftio.github.io/pixelbrat/reference.html) ·
 [Quick start](#quick-start)
 
@@ -340,7 +341,7 @@ What the camera and the website do with your data: [PRIVACY.md](PRIVACY.md) (in 
 
 ## Version and licence
 
-**Version 0.1.1**. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+**Version 0.1.2**. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 Pixelbrat is © 2026 M. A. Chatterjee ([deftio](https://github.com/deftio)), released under the [BSD-2-Clause licence](LICENSE).
 It is built with other people's code, which keeps its own licence: bitwrench, quikdown and xelp (BSD-2-Clause), esp32-camera and the Arduino-ESP32 core (Apache-2.0 and LGPL), ESPAsyncWebServer and AsyncTCP (LGPL), and on the website's Flash page esptool-js (Apache-2.0) and pako (MIT).

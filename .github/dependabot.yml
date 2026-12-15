@@ -4,8 +4,10 @@
 #
 # GitHub Actions run with repository credentials, so keeping them current is
 # real supply-chain hygiene: proposed at most every other month (the 1st of odd
-# months), as one grouped PR. Vulnerability alerts are on separately (repository
-# settings); they do not open PRs.
+# months), as one grouped PR, and only releases at least a week old (a hijacked
+# release is usually caught and pulled within days). Vulnerability alerts are on
+# separately (repository settings), and security updates open their own PR when
+# a fix exists.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
@@ -14,6 +16,8 @@ updates:
       interval: "cron"
       cronjob: "0 6 1 */2 *"
       timezone: "UTC"
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: "ci"
     open-pull-requests-limit: 1

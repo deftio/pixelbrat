@@ -2,7 +2,7 @@
  * change the C++ tables and run `make data` (make test checks this file is current). */
 (function (root) {
   var data = {
-   "version": "0.1.1",
+   "version": "0.1.2",
    "help": [
     {
      "topic": "help",

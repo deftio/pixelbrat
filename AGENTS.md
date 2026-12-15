@@ -51,7 +51,7 @@ with a test that fails without it. CI runs `make test` only; run `make build` yo
 | `docs/flash.html`, `docs/js/flash.js` | The Flash page: esptool-js over Web Serial. A full image is written as `pio run -t upload` writes it (bootloader, partitions, blank otadata, app), skipping NVS (0x9000) unless a clean install is asked for. `docs/firmware/manifest.json` lists images published with the site (none yet) |
 | `docs/js/sim.js` | The simulated camera: the HTTP API, events and console, in the browser |
 | `docs/js/device-data.js`, `docs/reference.html` (between the GENERATED markers) | **Generated** by `tools/export_device_data.py` from `src/core/*.cpp`. Never edit by hand; `make data` |
-| `docs/` | The website, no build step: `index`, `demo`, `setup`, `reference`, `docs` (renders README.md with quikdown), `404`; `site.js` (theme, styles as `bw.css` data); `js/`; `img/`; `vendor/` |
+| `docs/` | The website, no build step: `index`, `demo`, `setup`, `flash`, `api` (how each channel carries data; links into `reference` for the tables), `reference`, `docs` (renders README.md with quikdown), `404`; `site.js` (theme, styles as `bw.css` data); `js/`; `img/`; `vendor/` |
 | `tools/mock_device.js` | A pretend camera (Node, no dependencies) with the firmware's JSON shapes; used by tests |
 | `tools/pixelbrat.py` | Python client, standard library only |
 | `test/test_core/` | Native C++ unit tests (`pio test -e native`) |
@@ -97,6 +97,10 @@ with a test that fails without it. CI runs `make test` only; run `make build` yo
 - **Dependencies are pinned** and changed deliberately, after checking the publisher, the source repository and
   the release history. Vendored files keep their licence beside them, and `VENDOR_SHA256SUMS.txt` pins each one:
   after a deliberate update run `make vendor-sums` (the security tests fail on any unrecorded change).
+- **Every update gets a new version.** A change set that touches the firmware or the web app (`src/`, `web/`,
+  `lib/`, `platformio.ini`, `docs/js/`, `docs/site.js`, `docs/*.html`) bumps `VERSION` by 0.0.1 (0.1.1 → 0.1.2),
+  runs `make version`, and opens a matching `CHANGELOG.md` section. One bump per batch of work, so two builds
+  never share a number. A test fails when such files changed since the commit that last set `VERSION`.
 - **Do not commit generated files by hand-editing them**: `include/version.h` and `include/web_assets.h` are build
   outputs (ignored); `docs/js/device-data.js` and the reference section are generated but committed.
 

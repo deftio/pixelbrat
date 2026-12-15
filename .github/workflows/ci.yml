@@ -2,7 +2,8 @@
 # and on main the dependency snapshot for GitHub's dependency graph.
 # Firmware builds are not run here; run `make build` locally before a release.
 # Actions are pinned to commit SHAs (the comment gives the release); Dependabot
-# proposes updates quarterly (.github/dependabot.yml).
+# proposes updates every other month (.github/dependabot.yml). On pull requests,
+# dependency review fails a change that adds a dependency with a known vulnerability.
 name: CI
 
 on:
@@ -13,12 +14,20 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch or PR cancels the run it replaces.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: Host tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0   # the version test compares with the commit that last set VERSION
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: 22
@@ -32,11 +41,25 @@ jobs:
       - run: pip install platformio==6.1.19
       - run: make test
 
+  review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec  # v5.0.1
+        with:
+          fail-on-severity: moderate
+
   deps:
     # GitHub cannot read platformio.ini or vendored files; submit them to the dependency graph.
     name: Dependency graph
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:

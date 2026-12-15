@@ -13,10 +13,10 @@
 import { ESPLoader, Transport } from '../vendor/esptool-js-0.7.1/lib/index.js';
 
 const NVS = 0x9000, OTADATA = 0xe000, APP = 0x10000, PARTS = 0x8000;
-const $ = (id) => document.getElementById(id);
 let image = null;      // { bytes, kind: 'full' | 'app', name, board }
 let transport = null;
 let busy = false;
+let logText = '';
 
 bw.injectCSS(bw.css({
   '.fl_log': { height: '220px', overflow: 'auto', whiteSpace: 'pre-wrap', fontSize: '12px', padding: '8px 10px' },
@@ -24,10 +24,11 @@ bw.injectCSS(bw.css({
   '.fl_pub': { display: 'flex', flexWrap: 'wrap', gap: '8px', margin: '0 0 12px' }
 }), { id: 'fl-css' });
 
-function say(t) { $('fl-msg').textContent = t || ''; }
-function log(t) { const el = $('fl-log'); el.textContent += t; el.scrollTop = el.scrollHeight; }
-function bar(f) { $('fl-bar').style.width = Math.round(f * 100) + '%'; }
-const terminal = { clean() { $('fl-log').textContent = ''; }, writeLine(d) { log(d + '\n'); }, write(d) { log(d); } };
+function say(t) { bw.patch('fl-msg', t || ''); }
+function log(t) { logText = (logText + t).slice(-200000); bw.el('fl-log').scrollTop = bw.patch('fl-log', logText).scrollHeight; }
+function bar(f) { bw.patch('fl-bar', { style: 'width:' + Math.round(f * 100) + '%' }); }
+const terminal = { clean() { logText = ''; bw.patch('fl-log', ''); }, writeLine(d) { log(d + '\n'); }, write(d) { log(d); } };
+const keep = () => bw.el('fl-keep').checked;
 
 async function sha256(bytes) {
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
@@ -49,23 +50,23 @@ async function useImage(bytes, name) {
   const kind = classify(bytes);
   if (!kind) {
     image = null;
-    $('fl-info').textContent = name + ': not an ESP32 firmware image. Use a -full.bin or -upgrade.bin from a release, or firmware.bin from your build.';
+    bw.patch('fl-info', name + ': not an ESP32 firmware image. Use a -full.bin or -upgrade.bin from a release, or firmware.bin from your build.');
     return render();
   }
   image = { bytes, kind, name, board: boardOf(name) };
-  $('fl-info').textContent = name + '\n' + (bytes.length / 1024).toFixed(0) + ' KB, ' +
+  bw.patch('fl-info', name + '\n' + (bytes.length / 1024).toFixed(0) + ' KB, ' +
     (kind === 'full' ? 'a full image (bootloader, partition table and app)' : 'an app image (the app alone)') +
     (image.board ? ', for ' + image.board : ', board not named in the file name') +
-    '\nSHA-256 ' + await sha256(bytes);
+    '\nSHA-256 ' + await sha256(bytes));
   render();
 }
 
 function render() {
   const can = !!(navigator.serial && image) && !busy;
-  $('fl-go').disabled = !can;
-  $('fl-keep').disabled = busy;
-  if (image && image.kind === 'app' && !$('fl-keep').checked) $('fl-keep').checked = true;   // an app image cannot be a clean install
-  $('fl-keep').title = image && image.kind === 'app' ? 'An app image updates the app only; a clean install needs a -full.bin' : '';
+  bw.patch('fl-go', { disabled: !can });
+  bw.patch('fl-keep', { disabled: busy, title: image && image.kind === 'app' ? 'An app image updates the app only; a clean install needs a -full.bin' : '' });
+  // An app image cannot be a clean install. checked is the box's live state, a property (bitwrench #157).
+  if (image && image.kind === 'app' && !keep()) bw.el('fl-keep').checked = true;
 }
 
 // The parts to write, as `pio run -t upload` writes them.
@@ -83,8 +84,8 @@ function parts(keep) {
 
 async function flash() {
   if (!image || busy) return;
-  const keep = $('fl-keep').checked;
-  if (!keep && !confirm('Erase the whole flash, including the camera\'s WiFi, name and passwords, then install?')) return;
+  const keeping = keep();
+  if (!keeping && !confirm('Erase the whole flash, including the camera\'s WiFi, name and passwords, then install?')) return;
   busy = true; render(); bar(0); terminal.clean();
   let port;
   try {
@@ -95,30 +96,30 @@ async function flash() {
     return say('No port chosen.');
   }
   try {
-    $('fl-stop').hidden = false;
+    bw.patch('fl-stop', { hidden: false });
     transport = new Transport(port, false);
     const loader = new ESPLoader({ transport, baudrate: 921600, terminal, debugLogging: false });
     say('Connecting to the board…');
     const chip = await loader.main();
     if (!/ESP32-S3/.test(chip)) throw new Error('this is an ' + chip + ', and Pixelbrat runs on the ESP32-S3');
-    const files = parts(keep);
+    const files = parts(keeping);
     const total = files.reduce((n, f) => n + f.data.length, 0);
     const before = files.map((f, i) => files.slice(0, i).reduce((n, g) => n + g.data.length, 0));
-    say((keep ? 'Writing (settings kept)' : 'Erasing, then writing') + ' to the ' + chip + '…');
+    say((keeping ? 'Writing (settings kept)' : 'Erasing, then writing') + ' to the ' + chip + '…');
     await loader.writeFlash({
-      fileArray: files, flashSize: 'keep', flashMode: 'keep', flashFreq: 'keep', eraseAll: !keep, compress: true,
+      fileArray: files, flashSize: 'keep', flashMode: 'keep', flashFreq: 'keep', eraseAll: !keeping, compress: true,
       reportProgress: (i, written, size) => { bar((before[i] + written * files[i].data.length / size) / total); }
     });
     bar(1);
     say('Done. Restarting the camera…');
     await loader.after('hard_reset');
     say('Done: Pixelbrat is installed and the camera is restarting. If it does not start, press RESET or unplug it and plug it in again. ' +
-      (keep ? 'Its settings were kept.' : 'It starts as new: set its WiFi on the Connect page.'));
+      (keeping ? 'Its settings were kept.' : 'It starts as new: set its WiFi on the Connect page.'));
   } catch (e) {
     say('Flashing stopped: ' + (e && e.message ? e.message : e) + '. See "If it does not connect" below.');
   } finally {
     try { if (transport) await transport.disconnect(); } catch (e) { /* already closed */ }
-    transport = null; busy = false; $('fl-stop').hidden = true; render();
+    transport = null; busy = false; bw.patch('fl-stop', { hidden: true }); render();
   }
 }
 
@@ -130,37 +131,32 @@ async function published() {
     if (!r.ok) return;
     const m = await r.json();
     if (!m.images || !m.images.length) return;
-    const box = $('fl-published');
-    const row = document.createElement('div');
-    row.className = 'fl_pub';
-    for (const im of m.images || []) {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = 'ps_btn ps_btn_dark';
-      b.textContent = (im.label || im.board) + ' · v' + m.version;
-      b.onclick = async () => {
+    bw.mount('#fl-published', [
+      { t: 'p', c: 'This site\'s build of Pixelbrat v' + m.version + ', for your board:' },
+      { t: 'div', a: { class: 'fl_pub' }, c: m.images.map((im) => ({ t: 'button', a: { type: 'button', class: 'ps_btn ps_btn_dark', onclick: async () => {
         say('Downloading ' + im.file + '…');
         const res = await fetch('firmware/' + im.file);
         if (!res.ok) return say('Could not download ' + im.file + ' (' + res.status + ').');
         await useImage(new Uint8Array(await res.arrayBuffer()), im.file);
         say('');
-      };
-      row.appendChild(b);
-    }
-    const p = document.createElement('p');
-    p.textContent = 'This site\'s build of Pixelbrat v' + m.version + ', for your board:';
-    box.append(p, row, Object.assign(document.createElement('p'), { className: 'ps_small ps_muted', textContent: 'Or a file of your own:' }));
+      } }, c: (im.label || im.board) + ' · v' + m.version })) },
+      { t: 'p', a: { class: 'ps_small ps_muted' }, c: 'Or a file of your own:' }]);
   } catch (e) { /* no published images: the file picker is enough */ }
 }
 
+// The page's controls, as TACOs with their handlers.
 function start() {
-  if (!navigator.serial) $('fl-unsupported').hidden = false;
-  $('fl-file').addEventListener('change', async (e) => {
-    const f = e.target.files && e.target.files[0];
-    if (f) await useImage(new Uint8Array(await f.arrayBuffer()), f.name);
-  });
-  $('fl-keep').addEventListener('change', render);
-  $('fl-go').addEventListener('click', flash);
-  $('fl-stop').addEventListener('click', async () => { try { if (transport) await transport.disconnect(); } catch (e) { /* closed */ } });
+  bw.patch('fl-unsupported', { hidden: !!navigator.serial });
+  bw.mount('#fl-file-ui', { t: 'input', a: { id: 'fl-file', type: 'file', accept: '.bin,application/octet-stream', class: 'ps_input',
+    onchange: async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) await useImage(new Uint8Array(await f.arrayBuffer()), f.name);
+    } } });
+  bw.mount('#fl-keep-ui', { t: 'input', a: { id: 'fl-keep', type: 'checkbox', checked: true, onchange: render } });
+  bw.mount('#fl-go-ui', [
+    { t: 'button', a: { id: 'fl-go', type: 'button', class: 'ps_btn ps_btn_primary', disabled: true, onclick: flash }, c: 'Connect and flash' },
+    { t: 'button', a: { id: 'fl-stop', type: 'button', class: 'ps_btn ps_btn_dark', hidden: true,
+      onclick: async () => { try { if (transport) await transport.disconnect(); } catch (e) { /* closed */ } } }, c: 'Disconnect' }]);
   published();
   render();
 }

@@ -386,7 +386,11 @@ bool netAuthorized(const String& auth, const String& token) {
 
 static bool authorizedReq(AsyncWebServerRequest* r) {
   if (!settings.authPass.length()) return true;
-  String token = r->hasParam("token") ? r->getParam("token")->value() : String();
+  // The stream token opens the stream and nothing else: on this port only GET /stream (which
+  // redirects to the stream on port 81) takes it. Elsewhere it would let a leaked stream URL
+  // use the whole API, and change WiFi or the password.
+  bool streamReq = r->method() == HTTP_GET && r->url() == "/stream";
+  String token = streamReq && r->hasParam("token") ? r->getParam("token")->value() : String();
   return netAuthorized(r->header("Authorization"), token);
 }
 

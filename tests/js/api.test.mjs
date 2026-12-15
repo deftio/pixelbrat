@@ -141,3 +141,26 @@ test('a recording made on the mock is a playable AVI layout', async () => {
   const fcc = o => String.fromCharCode(...avi.slice(o, o + 4));
   assert.equal(fcc(0), 'RIFF'); assert.equal(fcc(8), 'AVI '); assert.equal(fcc(220), 'movi'); assert.equal(fcc(224), '00dc');
 });
+
+// SECURITY.md: the stream token is for the stream only. A leaked stream URL must not open the API.
+test('the stream token opens the stream, not the API', async () => {
+  const m = createMock({ port: 0, streamPort: 0, password: 'sekret12' });
+  const a = await m.listen();
+  try {
+    const b = `http://127.0.0.1:${a.port}`, basic = { Authorization: 'Basic ' + Buffer.from('u:sekret12').toString('base64') };
+    const url = (await (await fetch(b + '/api/stream', { headers: basic })).json()).url;
+    const token = new URL(url).searchParams.get('token');
+    assert.match(token, /^[0-9a-f]{32}$/);
+    assert.equal((await fetch(b + '/api/status?token=' + token)).status, 401);
+    assert.equal((await fetch(b + '/api/wifi?token=' + token, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"forget":true}' })).status, 401);
+    assert.equal((await fetch(b + '/stream?token=' + token, { redirect: 'manual' })).status, 302);
+    const s = await fetch(`http://127.0.0.1:${a.streamPort}/stream?token=${token}`);
+    assert.equal(s.status, 200);
+    await s.body.cancel();
+  } finally { await m.close(); }
+  // The firmware: only GET /stream passes the token to the password check on port 80.
+  const net = src('src/net.cpp');
+  const fn = net.slice(net.indexOf('static bool authorizedReq'), net.indexOf('\n}\n', net.indexOf('static bool authorizedReq')));
+  assert.match(fn, /streamReq = r->method\(\) == HTTP_GET && r->url\(\) == "\/stream"/);
+  assert.match(fn, /String token = streamReq &&/);
+});

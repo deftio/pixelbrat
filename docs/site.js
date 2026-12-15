@@ -183,6 +183,12 @@
     '.ps_footer a:hover': { color: 'var(--ps-text)' },
     '.ps_footer_links': { marginLeft: 'auto', display: 'flex', gap: '16px', flexWrap: 'wrap' },
 
+    // Headings inside cards, wide figures and tables that scroll sideways on phones (api.html)
+    '.ps_card_body h3': { fontSize: '16px', margin: '18px 0 8px' },
+    '.ps_scroll': { overflowX: 'auto' },
+    '.ps_scroll > .ps_diagram': { minWidth: '640px' },
+    '.ps_scroll > table.ps_wide': { minWidth: '760px' },
+    '.ps_grid2 > *': { minWidth: 0 },
     '@media (max-width: 920px)': {
       '.ps_hero_in': { gridTemplateColumns: '1fr', gap: '18px' },
       '.ps_grid3': { gridTemplateColumns: '1fr 1fr' },
@@ -228,6 +234,8 @@
       '.ps_hero_brand b': { fontSize: '34px' },
       '.ps_strip_right': { marginLeft: 0 }
     },
+    // Seven tabs on a phone: tighter, so the last is not cut off
+    '@media (max-width: 420px)': { '.ps_topnav a.ps_tab': { padding: '6px 4px', fontSize: '12.5px' } },
     '@media (prefers-reduced-motion: reduce)': { '*': { transition: 'none !important', animation: 'none !important' } }
   };
 
@@ -241,24 +249,32 @@
   // The top bar's connection indicator. Only the Connect page talks to a real camera, and only
   // while it is open (a Bluetooth link ends with the page); the demo runs a simulated one.
   window.psConn = function (state, text) {
-    var a = document.getElementById('ps-conn');
+    var a = bw.el('ps-conn');
     if (!a) return;
-    a.className = 'ps_conn' + (state === 'on' ? ' ps_conn_on' : '');
-    a.firstChild.className = 'ps_dot ' + (state === 'on' ? 'ps_dot_on' : state === 'sim' ? 'ps_dot_sim' : 'ps_dot_off');
-    a.lastChild.textContent = text;
-    a.title = state === 'on' ? text + '. Leaving the Connect page ends the Bluetooth link.'
+    bw.toggleClass(a, 'ps_conn_on', state === 'on');
+    bw.patch(a, { title: state === 'on' ? text + '. Leaving the Connect page ends the Bluetooth link.'
       : state === 'sim' ? 'The demo runs a simulated camera in this page. Connect a real one on the Connect page.'
-        : 'No camera connected to this page. Connect one over Bluetooth or WiFi.';
+        : 'No camera connected to this page. Connect one over Bluetooth or WiFi.' });
+    bw.patch(a.firstElementChild, { class: 'ps_dot ' + (state === 'on' ? 'ps_dot_on' : state === 'sim' ? 'ps_dot_sim' : 'ps_dot_off') });
+    bw.patch(a.lastElementChild, text);
   };
+
+  // The theme button. The pages carry it as markup (so the bar draws before scripts run); this
+  // swaps in the same button as a TACO with its handler, the bitwrench way to wire an event.
+  function themeButton() {
+    return { t: 'button', a: { type: 'button', class: 'ps_icon_btn ps_theme', title: 'Light or dark', 'aria-label': 'Switch light or dark theme',
+      onclick: function () {
+        var dark = !bw.hasClass(document.documentElement, 'bw_theme_alt');
+        bw.setThemeMode(dark ? 'alternate' : 'primary');
+        try { localStorage.setItem('pb-theme', dark ? 'dark' : 'light'); } catch (e) { /* ignore */ }
+      } }, c: { t: 'svg', a: { viewBox: '0 0 24 24', width: 16, height: 16, 'aria-hidden': 'true' }, c: [
+        { t: 'circle', a: { cx: 12, cy: 12, r: 9, fill: 'none', stroke: 'currentColor', 'stroke-width': 2 } },
+        { t: 'path', a: { d: 'M12 3a9 9 0 0 1 0 18z', fill: 'currentColor' } }] } };
+  }
 
   document.addEventListener('DOMContentLoaded', function () {
     if (/demo\.html$/.test(location.pathname)) window.psConn('sim', 'Simulated camera');
     else window.psConn('off', 'Not connected');
-    var btn = document.querySelector('.ps_theme');
-    if (btn) btn.addEventListener('click', function () {
-      var dark = !document.documentElement.classList.contains('bw_theme_alt');
-      bw.setThemeMode(dark ? 'alternate' : 'primary');
-      try { localStorage.setItem('pb-theme', dark ? 'dark' : 'light'); } catch (e) { /* ignore */ }
-    });
+    if (bw.el('.ps_theme')) bw.replace('.ps_theme', themeButton());
   });
 })();

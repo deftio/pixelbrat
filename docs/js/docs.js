@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded', function () {
   'use strict';
   var RAW = 'https://raw.githubusercontent.com/deftio/pixelbrat/main/README.md';
   var BLOB = 'https://github.com/deftio/pixelbrat/blob/main/';
-  var doc = document.getElementById('doc');
+  var doc = bw.el('doc');
   var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
   function get(url) { return fetch(url).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }); }
@@ -17,28 +17,26 @@ document.addEventListener('DOMContentLoaded', function () {
     var blocks = md.split(/\n\s*\n/);
     while (blocks.length && /^\s*</.test(blocks[0])) blocks.shift();
     md = blocks.join('\n\n');
-    doc.innerHTML = quikdown(md, { inline_styles: false, heading_ids: true });
+    // quikdown escapes the Markdown's own HTML; bw.raw() marks its output as trusted markup.
+    bw.mount(doc, bw.raw(quikdown(md, { inline_styles: false, heading_ids: true })));
 
-    doc.querySelectorAll('img[src]').forEach(function (img) {
+    bw.$('#doc img[src]', function (img) {
       var s = img.getAttribute('src');
-      if (/^docs\//.test(s)) img.setAttribute('src', s.slice(5));
-      img.setAttribute('loading', 'lazy');
+      bw.patch(img, { src: /^docs\//.test(s) ? s.slice(5) : s, loading: 'lazy' });
     });
-    doc.querySelectorAll('a[href]').forEach(function (a) {
+    bw.$('#doc a[href]', function (a) {
       var h = a.getAttribute('href');
       if (/^(https?:|mailto:|#)/.test(h)) return;
-      if (/^docs\//.test(h)) { a.setAttribute('href', h.slice(5)); return; }   // pages of this site
-      a.setAttribute('href', BLOB + h.replace(/^\.\//, ''));
+      bw.patch(a, { href: /^docs\//.test(h) ? h.slice(5) : BLOB + h.replace(/^\.\//, '') });   // this site's pages, or the repo
     });
 
-    var h1 = doc.querySelector('h1');
-    if (h1) h1.remove();   // the page head already says it
-    bw.mount('#toc', Array.prototype.map.call(doc.querySelectorAll('h2[id]'), function (h) {
+    if (bw.el('#doc h1')) bw.remove('#doc h1');   // the page head already says it
+    bw.mount('#toc', bw.$('#doc h2[id]').map(function (h) {
       return { t: 'a', a: { href: '#' + h.id }, c: h.textContent };
     }));
-    if (location.hash) { var el = document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView(); }
+    var at = location.hash && bw.el(location.hash.slice(1));
+    if (at) at.scrollIntoView();
   }).catch(function (e) {
-    doc.textContent = '';
     bw.mount('#doc', { t: 'p', c: ['Could not load the README (' + e.message + '). Read it ',
       { t: 'a', a: { href: 'https://github.com/deftio/pixelbrat#readme' }, c: 'on GitHub' }, '.'] });
   });

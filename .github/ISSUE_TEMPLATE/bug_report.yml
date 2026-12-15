@@ -12,7 +12,7 @@ body:
     id: version
     attributes:
       label: Pixelbrat version
-      description: First line of `version` at the console, e.g. "Pixelbrat 0.1.1 (built ...)"
+      description: First line of `version` at the console, e.g. "Pixelbrat 0.1.2 (built ...)"
     validations:
       required: true
   - type: dropdown

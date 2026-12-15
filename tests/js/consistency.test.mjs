@@ -303,3 +303,39 @@ test("the README's command table says what the console's help says", () => {
     assert.equal(row[2].replace(/`/g, ''), h.summary.replace(/`/g, ''), 'README row for ' + h.topic);
   }
 });
+
+// AGENTS.md: every change to the firmware or the web app ships under a new version (+0.0.1).
+// Compares the working tree with the last commit that set VERSION; skipped outside git or in a
+// shallow clone (CI checks out the full history for this).
+test('a change to the firmware or the web app comes with a new version', (t) => {
+  const { execFileSync } = require('node:child_process');
+  const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  let base;
+  try {
+    if (git('rev-parse', '--is-shallow-repository') === 'true') return t.skip('shallow clone');
+    base = git('log', '-1', '--format=%H', '--', 'VERSION');
+  } catch (e) { return t.skip('not a git checkout'); }
+  if (!base) return t.skip('VERSION has no history');
+  const code = ['src', 'web', 'include/xelp_ovr.h', 'lib', 'platformio.ini', 'partitions', 'docs/js', 'docs/site.js', 'docs/*.html'];
+  const changed = git('diff', '--name-only', base, '--', ...code).split('\n').filter(Boolean);
+  const before = git('show', base + ':VERSION');
+  assert.ok(!changed.length || before !== VERSION,
+    `VERSION is still ${VERSION}, as at ${base.slice(0, 7)}, but these changed since: ${changed.slice(0, 8).join(', ')}` +
+    `${changed.length > 8 ? ' …' : ''}. Bump VERSION by 0.0.1 and run make version.`);
+});
+
+// The web pages are built and updated with bitwrench only (AGENTS.md): no hand DOM building or
+// updating. addEventListener stays for what is not a page element: the event stream, Bluetooth,
+// and page-level events (load, leave, resize).
+test('the web code uses bitwrench for the page, not direct DOM calls', () => {
+  const files = ['docs/js/app.js', 'docs/js/setup.js', 'docs/js/flash.js', 'docs/js/term.js', 'docs/js/sim.js', 'docs/js/docs.js', 'docs/site.js'];
+  const banned = /getElementById|querySelector|createElement|\.textContent\s*=|\.className\s*=|classList\.|appendChild|insertBefore|removeChild|\.style\.\w+\s*=|innerHTML|(?<!bw\.)\$\(['"]/;
+  const okListen = /(es|dev|chars\.status|ph\.info|ph\.data|tx)\.addEventListener|addEventListener\('(DOMContentLoaded|beforeunload|resize)'/;
+  for (const f of files) {
+    read(f).split('\n').forEach((l, i) => {
+      const code = l.replace(/\/\/.*$/, '');
+      assert.ok(!banned.test(code), `${f}:${i + 1} builds or updates the page by hand: ${l.trim()}`);
+      if (/addEventListener/.test(code)) assert.ok(okListen.test(code), `${f}:${i + 1} wires a page element by hand (put the handler in the TACO): ${l.trim()}`);
+    });
+  }
+});

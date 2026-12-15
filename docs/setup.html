@@ -35,12 +35,13 @@
 
 <header class="ps_topnav">
   <nav class="ps_topnav_in" aria-label="Main">
-    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.1</span></a>
+    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.2</span></a>
     <div class="ps_tabs">
       <a href="./" class="ps_tab">Home</a>
       <a href="demo.html" class="ps_tab">Demo</a>
       <a href="setup.html" class="ps_tab ps_active" aria-current="page">Connect</a>
       <a href="flash.html" class="ps_tab">Flash</a>
+      <a href="api.html" class="ps_tab">API</a>
       <a href="reference.html" class="ps_tab">Reference</a>
       <a href="docs.html" class="ps_tab">Docs</a>
     </div>
@@ -67,10 +68,7 @@
         <h2 id="su-head" role="status">Not connected</h2>
         <div id="su-sub" class="ps_muted">Bluetooth reaches about 10 m and needs no network. The link lasts while this page is open.</div>
       </div>
-      <div class="ps_actions">
-        <button id="su-connect" type="button" class="ps_btn ps_btn_primary">Connect over Bluetooth</button>
-        <button id="su-disconnect" type="button" class="ps_btn ps_btn_dark" hidden>Disconnect</button>
-      </div>
+      <div id="su-conn-ui" class="ps_actions"></div>
     </div>
     <div id="su-facts" class="ps_facts"></div>
     <div id="su-bleopt"></div>
@@ -82,33 +80,17 @@
       <div class="ps_card_head"><h2 id="su-photo-h">Photo over Bluetooth</h2></div>
       <div class="ps_card_body">
         <p>A fresh picture at the camera's photo resolution (1600×1200 unless changed), straight to this page: no WiFi needed. 30 to 45 KB/s, so a full-size photo takes about 2 seconds. To change the size, type <code>cam resolution photo SVGA</code> (or another size from <code>cam resolution list</code>) in the console below.</p>
-        <div class="ps_actions"><button id="su-snap" type="button" class="ps_btn ps_btn_primary" disabled>Take a photo</button>
-          <a id="su-photo-dl" class="ps_btn ps_btn_dark" hidden>Download</a></div>
-        <div id="su-photo-auth" class="ps_field" hidden><label for="su-photo-pass"><span>This camera has a web password; photos need it too</span></label>
-          <input id="su-photo-pass" type="password" class="ps_input" autocomplete="off" spellcheck="false"></div>
-        <div class="ps_progress" aria-hidden="true"><div id="su-photo-bar" class="ps_progress_bar" style="width:0%"></div></div>
-        <div id="su-photo-msg" class="ps_status" role="status"></div>
-        <img id="su-photo-img" class="ps_photo" alt="The photo taken over Bluetooth" hidden>
+        <div id="su-photo-ui"></div>
       </div>
     </section>
 
     <section class="ps_card" aria-labelledby="su-wifi-h">
       <div class="ps_card_head"><h2 id="su-wifi-h">WiFi</h2></div>
       <div class="ps_card_body">
-        <div class="ps_actions"><button id="su-scan" type="button" class="ps_btn ps_btn_dark">Scan for networks</button> <span id="su-scan-state" class="ps_muted"></span></div>
-        <div id="su-nets" class="ps_nets"></div>
-        <label class="ps_field" for="su-ssid"><span>Network name (SSID): 2.4 GHz only</span><input id="su-ssid" type="text" placeholder="MyNetwork" class="ps_input" autocomplete="off" spellcheck="false"></label>
-        <label class="ps_field" for="su-pass"><span>Password</span><input id="su-pass" type="password" placeholder="leave empty for an open network" class="ps_input" autocomplete="off" spellcheck="false"></label>
-        <div class="ps_actions">
-          <button id="su-save" type="button" class="ps_btn ps_btn_primary">Save and connect</button>
-          <button id="su-retry" type="button" class="ps_btn ps_btn_dark" hidden>Try saved WiFi again</button>
-          <button id="su-aponly" type="button" class="ps_btn ps_btn_dark" disabled>Use its own network only</button>
-          <button id="su-forget" type="button" class="ps_btn ps_btn_dark">Forget saved WiFi</button>
-        </div>
+        <div id="su-wifi-ui"></div>
         <h3>Its own network (access point)</h3>
         <p class="ps_small ps_muted">The camera's own network is named after it (<code>pixelbrat-xxxxxx</code>). Its password was made up when the camera first started: <code>wifi status</code> on the USB console shows it. Or set one here that you will remember; it applies at once, and anyone on it joins again with the new one.</p>
-        <label class="ps_field" for="su-appass"><span>New access point password (8 to 63 characters)</span><input id="su-appass" type="password" class="ps_input" autocomplete="new-password" spellcheck="false" minlength="8" maxlength="63"></label>
-        <div class="ps_actions"><button id="su-apset" type="button" class="ps_btn ps_btn_dark">Set access point password</button></div>
+        <div id="su-ap-ui"></div>
         <p id="su-window" class="ps_small ps_muted"></p>
         <p class="ps_small ps_muted">The camera takes WiFi changes over Bluetooth only while its setup window is open: when it has no WiFi or cannot reach it, for 5 minutes after it starts, and for 5 minutes after you hold BOOT for 3 seconds. The password is write-only: it can never be read back.</p>
       </div>
@@ -119,8 +101,7 @@
     <div class="ps_card_head"><h2 id="su-lan-h">On the same WiFi: the camera's own app</h2></div>
     <div class="ps_card_body">
       <p>On your network the camera serves the full web app itself: live stream, recording, timelapse, files and filters, at full WiFi speed. Open it by address; this page fills in the one it last saw over Bluetooth.</p>
-      <div class="ps_actions"><input id="su-addr" class="ps_input" style="flex:1;min-width:200px" placeholder="192.168.1.40 or pixelbrat-f99e34.local" autocomplete="off" spellcheck="false" aria-label="Camera address">
-        <button id="su-open" type="button" class="ps_btn ps_btn_primary">Open the camera's app</button></div>
+      <div id="su-open-ui" class="ps_actions"></div>
       <div id="su-open-msg" class="ps_status" role="status"></div>
       <div id="su-last"></div>
       <p class="ps_small ps_muted">Why a new tab: this site is served over HTTPS and the camera over plain HTTP on your network, and browsers do not let a secure page read from it. The camera's own page has no such limit. Your computer has to be on the same network as the camera, and some hotel and office networks keep devices apart.</p>
@@ -131,8 +112,7 @@
     <div class="ps_card_head"><h2 id="su-con-h">Bluetooth console</h2></div>
     <div class="ps_card_body">
       <p>The same commands as on USB and in the web app, over Bluetooth. Try <code>help</code>, <code>status</code> or <code>cam resolution QVGA</code> (smaller photos come faster). Lines starting <code>#</code> say what a button on this page did, with the command that does the same here; the camera tells its other consoles too.</p>
-      <div id="su-console" class="ps_console" aria-label="Console output"></div>
-      <div class="ps_actions"><input id="su-con-in" class="ps_input" style="flex:1;font-family:ui-monospace,Menlo,monospace" placeholder="command" autocomplete="off" spellcheck="false" aria-label="Command"><button id="su-con-send" type="button" class="ps_btn ps_btn_primary">Send</button></div>
+      <div id="su-console-ui"></div>
     </div>
   </section>
 
@@ -172,9 +152,9 @@ wifi status</pre>
 
 <footer class="ps_footer">
   <div class="ps_footer_in">
-    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.1 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
+    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.2 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
     <nav class="ps_footer_links" aria-label="Footer">
-      <a href="./">Home</a><a href="demo.html">Demo</a><a href="setup.html">Connect</a><a href="flash.html">Flash</a><a href="reference.html">Reference</a><a href="docs.html">Docs</a><a href="https://github.com/deftio/pixelbrat">GitHub</a><a href="llms.txt">llms.txt</a>
+      <a href="./">Home</a><a href="demo.html">Demo</a><a href="setup.html">Connect</a><a href="flash.html">Flash</a><a href="api.html">API</a><a href="reference.html">Reference</a><a href="docs.html">Docs</a><a href="https://github.com/deftio/pixelbrat">GitHub</a><a href="llms.txt">llms.txt</a>
     </nav>
   </div>
 </footer>

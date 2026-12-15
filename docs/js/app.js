@@ -17,7 +17,7 @@
 (function (root) {
   'use strict';
   var F = root.PixelbratFilters;
-  var VERSION = '0.1.1';
+  var VERSION = '0.1.2';
 
   // =====================================================================================
   // Transport: the real camera, or the simulation
@@ -197,11 +197,8 @@
     var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
     return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
   }
-  function download(blob, name) {
-    var url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
-  }
+  function download(blob, name) { bw.saveClientFile(name, blob); }
+  function offscreen() { return bw.create({ t: 'canvas' }); }   // an off-screen canvas for drawing frames
   function debounce(fn, ms) {
     var t = null;
     return function () { var a = arguments, s = this; clearTimeout(t); t = setTimeout(function () { fn.apply(s, a); }, ms); };
@@ -250,7 +247,7 @@
   }
   // Mounts into an element only if it is still on the page: async replies can land
   // after the user has moved to another view.
-  function put(id, content) { var e = document.getElementById(id); if (e) bw.mount(e, content); return e; }
+  function put(id, content) { var e = bw.el(id); if (e) bw.mount(e, content); return e; }
   function val(id) { var e = bw.el(id); return e ? e.value : ''; }
   function checked(id) { var e = bw.el(id); return !!(e && e.checked); }
   function note(text, kind) { return { t: 'div', a: { class: 'pb_note' + (kind ? ' pb_note_' + kind : '') }, c: text }; }
@@ -436,10 +433,10 @@
 
   function modal(content) {
     var host = bw.el('pb_modalhost');
-    function close() { bw.clear(host); document.removeEventListener('keydown', esc); }
-    function esc(ev) { if (ev.key === 'Escape') close(); }
-    document.addEventListener('keydown', esc);
-    bw.mount(host, { t: 'div', a: { class: 'pb_modal', onclick: function (ev) { if (ev.target === ev.currentTarget) close(); } }, c: {
+    function close() { bw.clear(host); }
+    bw.mount(host, { t: 'div', a: { class: 'pb_modal', tabindex: '-1', onkeydown: function (ev) { if (ev.key === 'Escape') close(); },
+        onclick: function (ev) { if (ev.target === ev.currentTarget) close(); } },
+      o: { mounted: function (el) { el.focus(); } }, c: {
       t: 'div', a: { class: 'pb_modal_box', role: 'dialog', 'aria-modal': 'true' }, c: [
         { t: 'div', a: { class: 'pb_row' }, c: [{ t: 'span', a: { class: 'pb_spacer' } }, btn('Close', close, 'ghost')] }, content] } });
     return close;
@@ -476,7 +473,7 @@
             { t: 'span', a: { class: 'pb_chip', id: 'pb_chip_rec', hidden: 'hidden' }, c: '● REC' }
           ] },
           { t: 'button', a: { class: 'pb_icon_btn', title: 'Light or dark', 'aria-label': 'Toggle light or dark theme', onclick: function () {
-            var dark = !document.documentElement.classList.contains('bw_theme_alt');
+            var dark = !bw.hasClass(document.documentElement, 'bw_theme_alt');
             bw.setThemeMode(dark ? 'alternate' : 'primary');
             try { localStorage.setItem('pb-theme', dark ? 'dark' : 'light'); } catch (e) { /* ignore */ }
           } }, c: '◐' }
@@ -521,11 +518,10 @@
       header();
       // The camera names files by its clock: set it from this browser if it has none.
       if (!T.simulated && !(S.status && S.status.time)) T.post('/api/time', { epoch_ms: Date.now() }).catch(function () {});
-      route();
+      startRouter();
     }, function (e) {
       put('pb_view', card('Cannot reach the camera', [note(e.message, 'bad'), { t: 'p', c: 'Check that it is powered and on this network, then reload. If the camera has Bluetooth on (it turns itself off a few minutes after WiFi is back), WiFi is slower until then. Hotel and guest networks may keep devices apart.' }]));
     });
-    root.addEventListener('hashchange', route);
     setInterval(function () { if (S.status && S.status.camera) { S.history.push({ t: Date.now(), fps: S.status.camera.fps }); if (S.history.length > 300) S.history.shift(); } }, 2000);
   }
 
@@ -540,13 +536,23 @@
     bw.toggleClass('pb_chip_rec', 'pb_rec', true);
   }
 
-  function route() {
-    var id = (location.hash || '#live').slice(1), v = VIEWS.filter(function (x) { return x.id === id; })[0] || VIEWS[0];
-    VIEWS.forEach(function (x) { bw.toggleClass('pb_nav_' + x.id, 'pb_active', x === v); });
-    cleanup.forEach(function (fn) { try { fn(); } catch (e) { /* ignore */ } });
-    cleanup = [];
-    S.view = v.id;
-    put('pb_view', v.render());
+  // bitwrench's router: #live, #files, ... (route keys without a slash match the app's links).
+  // Each view mounts inside a root whose o.unmount runs what the view asked for with onLeave(),
+  // so leaving a view (the router mounts the next one) stops its timers and subscriptions.
+  function startRouter() {
+    var routes = {};
+    function show(v) {
+      return function () {
+        VIEWS.forEach(function (x) { bw.toggleClass('pb_nav_' + x.id, 'pb_active', x === v); });
+        S.view = v.id;
+        var mine = cleanup = [];
+        return { t: 'div', a: { class: 'pb_viewroot' }, c: v.render(),
+          o: { unmount: function () { mine.forEach(function (fn) { try { fn(); } catch (e) { /* ignore */ } }); } } };
+      };
+    }
+    VIEWS.forEach(function (v) { routes[v.id] = show(v); });
+    routes['/'] = routes['*'] = show(VIEWS[0]);
+    bw.router({ target: '#pb_view', routes: routes });
   }
   function onLeave(fn) { cleanup.push(fn); }
 
@@ -581,7 +587,7 @@
       img.src = s.url;
       // An <img> showing MJPEG fires no event per frame, so look at a tiny copy of it
       // each animation tick and pass it on only when it changed.
-      var probe = document.createElement('canvas'), pctx = probe.getContext('2d', { willReadFrequently: true }), last = '';
+      var probe = offscreen(), pctx = probe.getContext('2d', { willReadFrequently: true }), last = '';
       probe.width = 12; probe.height = 9;
       (function tick() {
         if (stop) return;
@@ -785,19 +791,19 @@
   // =====================================================================================
 
   function browserRecorder(opts) {
-    var canvas = document.createElement('canvas'), ctx = canvas.getContext('2d'), rec = null, chunks = [], src = null, t0 = 0;
+    var cv = offscreen(), ctx = cv.getContext('2d'), rec = null, chunks = [], src = null, t0 = 0;
     var mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].filter(function (m) { return root.MediaRecorder && MediaRecorder.isTypeSupported(m); })[0];
     return {
-      supported: !!(mime && canvas.captureStream),
+      supported: !!(mime && cv.captureStream),
       start: function () {
         chunks = [];
         src = frameSource(function (img, w, h) {
-          if (canvas.width !== w) { canvas.width = w; canvas.height = h; }
+          if (cv.width !== w) { cv.width = w; cv.height = h; }
           ctx.drawImage(img, 0, 0);
           if (opts.process) opts.process(ctx, w, h);
           if (opts.onFrame) opts.onFrame(canvas);
         }, opts.mode);
-        rec = new MediaRecorder(canvas.captureStream(opts.fps || 15), { mimeType: mime, videoBitsPerSecond: opts.bitrate || 4000000 });
+        rec = new MediaRecorder(cv.captureStream(opts.fps || 15), { mimeType: mime, videoBitsPerSecond: opts.bitrate || 4000000 });
         rec.ondataavailable = function (e) { if (e.data.size) chunks.push(e.data); };
         rec.onstop = function () { opts.onDone(new Blob(chunks, { type: mime.split(';')[0] }), mime.indexOf('mp4') >= 0 ? 'mp4' : 'webm'); };
         rec.start(1000);
@@ -814,7 +820,7 @@
   // =====================================================================================
 
   function viewRecord() {
-    var br = null, brTimer = null;
+    var br = null, brTimer = null, recActive = false;
     function recUpdate(r) {
       bw.patch('pb_rec_state', r.active ? 'Recording' : 'Idle');
       bw.toggleClass('pb_rec_state', 'pb_rec', r.active);
@@ -822,11 +828,12 @@
       bw.patch('pb_rec_secs', fmtUptime(r.seconds));
       bw.patch('pb_rec_frames', String(r.frames));
       bw.patch('pb_rec_bytes', fmtBytes(r.bytes));
+      recActive = !!r.active;
       bw.patch('pb_rec_go', r.active ? 'Stop' : 'Start recording');
       bw.patch('pb_rec_err', r.error ? 'Stopped: ' + r.error : '');
     }
     function go() {
-      var active = bw.el('pb_rec_go').textContent === 'Stop';
+      var active = recActive;
       var body = active ? { action: 'stop' } : { action: 'start', seconds: +val('pb_rec_limit') || 0, fps: +val('pb_rec_fps') || 0 };
       T.post('/api/record', body).then(function (d) { recUpdate(d.record); }, fail);
     }
@@ -877,7 +884,7 @@
     onLeave(bw.sub('pb.motion', function (m) {
       bw.patch('pb_m_score', (m.score * 100).toFixed(1) + '%' + (m.triggered ? ' ⚡ triggered' : m.active ? ' moving' : ''));
       var bar = bw.el('pb_m_bar');
-      if (bar) bar.style.width = Math.min(100, m.score * 100 * 4) + '%';
+      bw.patch('pb_m_bar', { style: 'width:' + Math.min(100, m.score * 100 * 4) + '%' });
       if (m.triggered) { toast('Motion' + (m.file ? ': ' + m.file : '')); T.get('/api/motion').then(motionShow, function () {}); }
     }));
     var sd = S.status && S.status.storage.mounted;
@@ -908,17 +915,18 @@
   // =====================================================================================
 
   function viewTimelapse() {
-    var shots = [], timer = null;
+    var shots = [], timer = null, tlActive = false;
     function upd(t) {
       bw.patch('pb_tl_state', t.active ? 'Running' : 'Idle');
       bw.patch('pb_tl_shots', String(t.shots));
       bw.patch('pb_tl_next', t.active ? (t.next_in_ms / 1000).toFixed(1) + ' s' : '–');
       bw.patch('pb_tl_elapsed', fmtUptime(t.elapsed_s));
       bw.patch('pb_tl_dir', t.dir || '');
+      tlActive = !!t.active;
       bw.patch('pb_tl_go', t.active ? 'Stop' : 'Start timelapse');
     }
     function go() {
-      var running = bw.el('pb_tl_go').textContent === 'Stop';
+      var running = tlActive;
       var body = running ? { action: 'stop' } : { action: 'start', interval_ms: Math.round((+val('pb_tl_iv') || 5) * 1000), count: +val('pb_tl_count') || 0, duration_s: Math.round((+val('pb_tl_dur') || 0) * 60) };
       T.post('/api/timelapse', body).then(function (d) { upd(d.timelapse); }, fail);
     }
@@ -935,18 +943,18 @@
     }
     function makeVideo() {
       if (!shots.length) { toast('Take some frames first', true); return; }
-      var fps = Math.max(1, +val('pb_btl_fps') || 12), i = 0, canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
-      canvas.width = shots[0].width; canvas.height = shots[0].height;
+      var fps = Math.max(1, +val('pb_btl_fps') || 12), i = 0, cv = offscreen(), ctx = cv.getContext('2d');
+      cv.width = shots[0].width; cv.height = shots[0].height;
       var mime = ['video/webm;codecs=vp9', 'video/webm', 'video/mp4'].filter(function (m) { return root.MediaRecorder && MediaRecorder.isTypeSupported(m); })[0];
       if (!mime) { toast('This browser cannot make video (MediaRecorder)', true); return; }
-      var rec = new MediaRecorder(canvas.captureStream(0)), chunks = [], track = rec.stream.getVideoTracks()[0];
+      var rec = new MediaRecorder(cv.captureStream(0)), chunks = [], track = rec.stream.getVideoTracks()[0];
       rec.ondataavailable = function (e) { if (e.data.size) chunks.push(e.data); };
       rec.onstop = function () { download(new Blob(chunks, { type: mime.split(';')[0] }), 'timelapse-' + stampName() + (mime.indexOf('mp4') >= 0 ? '.mp4' : '.webm')); bw.patch('pb_btl_n', shots.length + ' frames · video saved'); };
       rec.start();
       bw.patch('pb_btl_n', 'encoding…');
       (function frame() {
         if (i >= shots.length) { setTimeout(function () { rec.stop(); }, 200); return; }
-        ctx.drawImage(shots[i++], 0, 0, canvas.width, canvas.height);
+        ctx.drawImage(shots[i++], 0, 0, cv.width, cv.height);
         if (track.requestFrame) track.requestFrame();
         setTimeout(frame, 1000 / fps);
       })();
@@ -1036,7 +1044,7 @@
     }
     function dl(full, name) {
       var u = T.fileUrl(full, true);
-      if (u) { var a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+      if (u) bw.create({ t: 'a', a: { href: u, download: name } }).click();
       else T.fileBlob(full).then(function (r) { return r.blob(); }).then(function (b) { download(b, name); }, fail);
     }
     function del(full, name) {
@@ -1097,7 +1105,7 @@
       }, function () {});
       bw.patch('pb_avi_pos', (idx + 1) + ' / ' + frames.length + (done ? '' : '…') + ' · ' + (idx * usPer / 1e6).toFixed(1) + ' s');
       var s = bw.el('pb_avi_seek');
-      if (s) { s.max = Math.max(0, frames.length - 1); s.value = idx; }
+      if (s) { bw.patch(s, { max: Math.max(0, frames.length - 1) }); s.value = idx; }   // value: a property (bw.patch sets the attribute)
     }
     function tick() {
       clearTimeout(timer);
@@ -1144,7 +1152,7 @@
   // =====================================================================================
 
   function viewFilters() {
-    var src = null, work = document.createElement('canvas'), wctx = work.getContext('2d', { willReadFrequently: true });
+    var src = null, work = offscreen(), wctx = work.getContext('2d', { willReadFrequently: true });
     var out, octx, orig, origCtx, hist, busy = false, frames = 0, t0 = Date.now(), ascii = false, scale = 1, showOrig = false, br = null;
     if (!S.pipeline.length) S.pipeline = F.PRESETS['Line drawing'].map(function (s) { return JSON.parse(JSON.stringify(s)); });
 
@@ -1422,7 +1430,7 @@
   }
 
   function viewTerminal() {
-    var term = null, hist = S.termHistory || (S.termHistory = []), hpos = -1;
+    var term = null, hist = S.termHistory || (S.termHistory = []), hpos = -1, input = null;
     function out(s) { termOut(s); }
     function send(line) {
       if (term) term.follow();
@@ -1440,21 +1448,22 @@
       else if (e.key === 'ArrowDown' && hpos >= 0) { hpos++; e.target.value = hpos < hist.length ? hist[hpos] : ''; if (hpos >= hist.length) hpos = -1; e.preventDefault(); }
     }
     function start() {
-      term = PixelbratTerm.create(bw.el('pb_term'), { fit: 0.58, minRows: 10, maxRows: 40 });
+      term = bw.el('pb_term').bw;
       term.write(S.termText || '');
       termSink = function (s) { term.write(s); S.termText = term.text(); };
       if (!S.con) S.con = T.console(termOut, function (st) { S.conState = st; bw.patch('pb_term_state', st); });
-      var i = bw.el('pb_term_in');
-      if (i) i.focus();
+      input = bw.el('pb_term_in');   // the parent's o.mounted runs before its children's
+      input.focus();
     }
     onLeave(function () { termSink = null; });
     var quick = ['help', 'status', 'cam controls', 'cam resolution list', 'stats', 'fs ls', 'motion', 'help cam resolution'];
     return { t: 'div', a: { class: 'pb_stack' }, o: { mounted: start }, c: [
       card('Console', [
-        { t: 'div', a: { class: 'pb_term', id: 'pb_term', 'aria-label': 'Console output', onclick: function () { if (!String(window.getSelection())) { var i = bw.el('pb_term_in'); if (i) i.focus(); } } } },
+        PixelbratTerm.view({ id: 'pb_term', 'class': 'pb_term', label: 'Console output', fit: 0.58, minRows: 10, maxRows: 40,
+          onclick: function () { if (!String(getSelection())) input.focus(); } }),
         { t: 'div', a: { class: 'pb_term_in' }, c: [
           { t: 'input', a: { class: 'pb_input', id: 'pb_term_in', placeholder: 'type a command (help lists them)', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Command', onkeydown: key } },
-          btn('Send', function () { var i = bw.el('pb_term_in'); send(i.value); i.value = ''; i.focus(); }, 'primary')
+          btn('Send', function () { send(input.value); input.value = ''; input.focus(); }, 'primary')
         ] },
         { t: 'div', a: { class: 'pb_row', style: 'margin-top:8px' }, c: quick.map(function (q) { return btn(q, function () { send(q); }, 'sm'); }) }
       ], { aside: { t: 'span', a: { class: 'pb_muted', id: 'pb_term_state' }, c: T.simulated ? 'simulated' : S.conState || 'connecting…' } }),

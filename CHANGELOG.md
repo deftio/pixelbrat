@@ -4,6 +4,41 @@ All notable changes to Pixelbrat are listed here. Versions match git tags and
 [GitHub releases](https://github.com/deftio/pixelbrat/releases); the camera reports its version in `info`,
 `GET /api/info` and the web app.
 
+## v0.1.2 (unreleased)
+
+A guide to every channel the camera talks over, web pages built with bitwrench alone, and a tighter stream token.
+
+### Highlights
+- **API guide** (`docs/api.html`, the new API tab): each channel (HTTP API, MJPEG stream, events, WebSocket and
+  one-shot console, USB serial, the three Bluetooth services) with its format, password rules and examples, one
+  task done over every channel, the console's trust rules, and a diagram.
+- **The stream token opens only the stream.** On port 80 the HTTP API also accepted the stream URL's `?token=`
+  in place of the password, so a leaked stream link could use the whole API (and, being trusted, change WiFi or
+  the password). Now only `GET /stream` takes it. The mock does the same, and a test checks both.
+
+### Web app and website
+- Every page is built and updated with bitwrench calls only: no `getElementById`, `createElement`,
+  `textContent =` or `addEventListener` on page elements (a test checks). The Connect and Flash pages build their
+  controls as TACOs with their handlers; the app uses `bw.router` for its views, and each view's `o.unmount`
+  stops its timers and subscriptions.
+- The console view (`docs/js/term.js`) is a bitwrench component: `PixelbratTerm.view({...})` in a TACO, driven
+  through its handle (`bw.el(id).bw.write(...)`).
+- Headings inside cards are smaller, and the top bar's seven tabs fit a phone.
+
+### Repository
+- **Every update gets a new version** (AGENTS.md): a change to the firmware or the web app bumps `VERSION` by
+  0.0.1. A test fails when such files changed since the commit that last set it; CI checks out the full history
+  for it.
+- Security settings on GitHub: secret scanning with push protection, Dependabot vulnerability alerts and
+  security updates, and private vulnerability reporting (SECURITY.md). CI adds dependency review on pull
+  requests (`actions/dependency-review-action` v5.0.1, pinned), failing on a moderate or worse vulnerability;
+  runs time out, and a newer push cancels the run it replaces. Dependabot takes only releases a week old.
+- bitwrench issues filed from this work: deftio/bitwrench#153 to #158 (CSS at-rule order, embedded header names,
+  a terminal component, overall feedback, `bw.patch` with properties, styles and handlers, `o.mounted` order).
+
+### Credits
+- Written with Claude (Anthropic), working in Claude Code. Reviewed and released by the maintainer.
+
 ## v0.1.1 (unreleased)
 
 The camera's own network made dependable and easy to switch to, firmware from the browser, and a size breakdown.

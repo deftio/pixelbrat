@@ -36,7 +36,7 @@
     var small = mkCanvas(64, 48), sctx = small.getContext('2d', { willReadFrequently: true });
     var visitor = { x: -0.2, y: 0.6, vx: 0, active: false, next: Date.now() + 4000 };
 
-    function mkCanvas(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+    function mkCanvas(w, h) { return bw.create({ t: 'canvas', a: { width: w, height: h } }); }
     function byName(n) { for (var i = 0; i < D.resolutions.length; i++) if (D.resolutions[i].name === n) return D.resolutions[i]; return null; }
     function ctlDef(n) { for (var i = 0; i < D.controls.length; i++) if (D.controls[i].name === n) return D.controls[i]; return null; }
     function supported(r) { return r.w <= 1600 && r.h <= 1200; }   // an OV2640

@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en" class="bw_theme_alt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pixelbrat API guide: HTTP, stream, events, consoles and Bluetooth</title>
+<meta name="description" content="How a Pixelbrat camera sends data over each channel: the HTTP JSON API, the MJPEG stream, Server-Sent Events, the WebSocket, USB and Bluetooth consoles, and Bluetooth WiFi setup and photos. Formats, authentication, limits and examples.">
+<link rel="canonical" href="https://deftio.github.io/pixelbrat/api.html">
+<meta name="robots" content="index,follow">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0a0e1a">
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Pixelbrat">
+<meta property="og:title" content="Pixelbrat API guide">
+<meta property="og:description" content="How a Pixelbrat camera sends data over each channel: HTTP, the MJPEG stream, events, the consoles and Bluetooth. Formats, authentication, limits and examples.">
+<meta property="og:url" content="https://deftio.github.io/pixelbrat/api.html">
+<meta property="og:image" content="https://deftio.github.io/pixelbrat/img/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Pixelbrat logo next to its web app showing a live camera picture">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Pixelbrat API guide">
+<meta name="twitter:description" content="How a Pixelbrat camera sends data over each channel: HTTP, the MJPEG stream, events, the consoles and Bluetooth. Formats, authentication, limits and examples.">
+<meta name="twitter:image" content="https://deftio.github.io/pixelbrat/img/og.png">
+<script src="vendor/bitwrench.umd.min.js"></script>
+<script src="site.js"></script>
+</head>
+<body>
+
+<header class="ps_topnav">
+  <nav class="ps_topnav_in" aria-label="Main">
+    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.2</span></a>
+    <div class="ps_tabs">
+      <a href="./" class="ps_tab">Home</a>
+      <a href="demo.html" class="ps_tab">Demo</a>
+      <a href="setup.html" class="ps_tab">Connect</a>
+      <a href="flash.html" class="ps_tab">Flash</a>
+      <a href="api.html" class="ps_tab ps_active" aria-current="page">API</a>
+      <a href="reference.html" class="ps_tab">Reference</a>
+      <a href="docs.html" class="ps_tab">Docs</a>
+    </div>
+    <div class="ps_topnav_right">
+      <a id="ps-conn" class="ps_conn" href="setup.html" title="Connect to a camera over Bluetooth or WiFi"><span class="ps_dot ps_dot_off" aria-hidden="true"></span><span class="ps_conn_t">Not connected</span></a>
+      <a href="https://github.com/deftio/pixelbrat" class="ps_icon_btn" title="Source on GitHub" aria-label="Source on GitHub"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></svg></a>
+      <button type="button" class="ps_icon_btn ps_theme" title="Light or dark" aria-label="Switch light or dark theme"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+    </div>
+  </nav>
+</header>
+
+<div class="ps_pagehead"><div class="ps_pagehead_in">
+  <h1>API guide</h1>
+  <p>How to talk to a Pixelbrat camera: which channel carries what, in which format, with which password, and a short working example for each. The <a href="reference.html">reference</a> lists every route, command and Bluetooth UUID; this page explains how they fit together.</p>
+  <p class="ps_small" style="margin-top:8px"><a href="#channels">Channels</a> · <a href="#reach">Reaching it</a> · <a href="#http">HTTP API</a> · <a href="#stream">Stream</a> · <a href="#events">Events</a> · <a href="#ws">Web console</a> · <a href="#usb">USB</a> · <a href="#ble">Bluetooth</a> · <a href="#same">Same task, every channel</a> · <a href="#console">Console</a> · <a href="#security">Security</a></p>
+</div></div>
+
+<main class="ps_main">
+
+<section id="channels" class="ps_card" aria-labelledby="channels-h">
+  <div class="ps_card_head"><h2 id="channels-h">Channels at a glance</h2></div>
+  <div class="ps_card_body">
+    <p>Every channel ends at the same place: one set of camera functions and one console command table, behind one device lock, so commands from different channels never interleave. The web app uses only these public channels; anything it does, a script can do too.</p>
+    <div class="ps_scroll">
+    <svg class="ps_diagram" viewBox="0 0 920 340" role="img" aria-labelledby="ch-svg-t">
+      <title id="ch-svg-t">The camera in the middle. On the left, over WiFi: the HTTP API on port 80, one-shot console commands, Server-Sent Events, the WebSocket console and the MJPEG stream on port 81. On the right, over Bluetooth: the WiFi setup service, the photo service and the Nordic UART console. Below: the USB serial console.</title>
+      <g font-family="system-ui, sans-serif" font-size="14" fill="currentColor" text-anchor="middle">
+        <text x="235" y="20" font-weight="700">WiFi: &lt;name&gt;.local, or 192.168.4.1</text>
+        <text x="685" y="66" font-weight="700">Bluetooth LE: pixelbrat-xxxxxx</text>
+
+        <g fill="none" style="stroke:var(--ps-accent)" stroke-width="2">
+          <rect x="130" y="34" width="210" height="34" rx="7"/>
+          <rect x="130" y="80" width="210" height="34" rx="7"/>
+          <rect x="130" y="126" width="210" height="34" rx="7"/>
+          <rect x="130" y="172" width="210" height="34" rx="7"/>
+          <rect x="130" y="218" width="210" height="34" rx="7"/>
+        </g>
+        <text x="235" y="56">HTTP API :80 · JSON</text>
+        <text x="235" y="102">POST /api/cli · one command</text>
+        <text x="235" y="148">/api/events · SSE</text>
+        <text x="235" y="194">/ws · WebSocket console</text>
+        <text x="235" y="240">:81/stream · MJPEG</text>
+        <text x="235" y="278" opacity=".75">the web app, curl,</text>
+        <text x="235" y="296" opacity=".75">tools/pixelbrat.py</text>
+
+        <g fill="none" style="stroke:var(--ps-accent-2)" stroke-width="2">
+          <rect x="590" y="80" width="190" height="34" rx="7"/>
+          <rect x="590" y="126" width="190" height="34" rx="7"/>
+          <rect x="590" y="172" width="190" height="34" rx="7"/>
+        </g>
+        <text x="685" y="102">WiFi setup service</text>
+        <text x="685" y="148">Photo service</text>
+        <text x="685" y="194">Nordic UART console</text>
+        <text x="685" y="232" opacity=".75">the Connect page,</text>
+        <text x="685" y="250" opacity=".75">BLE terminal apps</text>
+
+        <rect x="390" y="104" width="150" height="110" rx="12" fill="none" style="stroke:currentColor" stroke-width="2"/>
+        <text x="465" y="142" font-weight="700" font-size="16">Camera</text>
+        <text x="465" y="166" opacity=".8">one command table</text>
+        <text x="465" y="186" opacity=".8">one device lock</text>
+
+        <rect x="380" y="258" width="170" height="34" rx="7" fill="none" style="stroke:var(--ps-muted)" stroke-width="2"/>
+        <text x="465" y="280">USB serial · 115200</text>
+        <text x="465" y="318" opacity=".75">pio device monitor, any serial terminal</text>
+      </g>
+      <g fill="none" stroke-width="1.5">
+        <g style="stroke:var(--ps-accent)">
+          <path d="M340 51L390 140"/><path d="M340 97L390 150"/><path d="M340 143L390 159"/><path d="M340 189L390 168"/><path d="M340 235L390 178"/>
+        </g>
+        <g style="stroke:var(--ps-accent-2)">
+          <path d="M540 150L590 97"/><path d="M540 159L590 143"/><path d="M540 168L590 189"/>
+        </g>
+        <path d="M465 214V258" style="stroke:var(--ps-muted)"/>
+      </g>
+    </svg>
+    </div>
+
+    <div class="ps_scroll">
+    <table class="ps_wide">
+      <thead><tr><th>Channel</th><th>Carries</th><th>Direction</th><th>Format</th><th>Password</th><th>Used by</th></tr></thead>
+      <tbody>
+        <tr><td><a href="#http">HTTP API</a><br><code>:80 /api/…</code></td><td>state, settings, jobs, photos (<code>/capture</code>), SD files (<code>/files/…</code>)</td><td>request and reply</td><td>JSON; photos JPEG; files as stored</td><td>HTTP Basic, when set</td><td>web app, Python client, curl</td></tr>
+        <tr><td><a href="#stream">MJPEG stream</a><br><code>:81 /stream</code></td><td>live video</td><td>camera to client</td><td><code>multipart/x-mixed-replace</code>, one JPEG per part</td><td>HTTP Basic or <code>?token=</code></td><td>web app's Live view, <code>&lt;img&gt;</code>, ffplay, Python client</td></tr>
+        <tr><td><a href="#events">Events</a><br><code>/api/events</code></td><td>status every 2 s, recording, timelapse, motion, storage, log</td><td>camera to client</td><td>Server-Sent Events, JSON data</td><td>HTTP Basic, when set</td><td>web app, Python client</td></tr>
+        <tr><td><a href="#ws">Web console</a><br><code>ws://…/ws</code></td><td>a console session</td><td>both ways</td><td>WebSocket text frames, lines</td><td>HTTP Basic, when set; same-origin only</td><td>web app's Terminal</td></tr>
+        <tr><td><a href="#ws">One-shot console</a><br><code>POST /api/cli</code></td><td>one command and its output</td><td>request and reply</td><td>JSON</td><td>HTTP Basic, when set</td><td>Terminal fallback, Python client, curl</td></tr>
+        <tr><td><a href="#usb">USB serial</a></td><td>the console and the camera's log</td><td>both ways</td><td>text, 115200 baud</td><td>none: physical access is full access</td><td>any serial terminal</td></tr>
+        <tr><td><a href="#ble-setup">BLE WiFi setup</a></td><td>join a network, scan, status</td><td>both ways</td><td>text writes, JSON reads and notifications</td><td>writes only in the setup window</td><td>Connect page</td></tr>
+        <tr><td><a href="#ble-photo">BLE photos</a></td><td>one photo at a time</td><td>both ways</td><td>text commands, JSON info, binary pieces</td><td><code>auth &lt;password&gt;</code>, when set</td><td>Connect page</td></tr>
+        <tr><td><a href="#ble-console">BLE console</a><br>Nordic UART</td><td>a console session</td><td>both ways</td><td>text bytes</td><td>none; risky commands need the setup window</td><td>Connect page, BLE terminal apps</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+</section>
+
+<section id="reach" class="ps_card" aria-labelledby="reach-h">
+  <div class="ps_card_head"><h2 id="reach-h">Reaching the camera over WiFi</h2></div>
+  <div class="ps_card_body">
+    <p>Every WiFi channel above works the same way on either network. Only the address differs.</p>
+    <table>
+      <thead><tr><th>Network</th><th>Address</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td>Your WiFi (station)</td><td><code>http://&lt;name&gt;.local/</code> (default <code>pixelbrat.local</code>), or the address your router gives it</td><td>mDNS advertises <code>_http._tcp</code> and <code>_pixelbrat._tcp</code> on port 80; the second carries TXT records <code>fw</code>, <code>board</code>, <code>sensor</code>, <code>stream=81</code> and <code>api=/api</code>. Android often has no mDNS: use the address. <code>wifi status</code> and the USB log print it.</td></tr>
+        <tr><td>Its own access point</td><td><code>http://192.168.4.1/</code> on the network <code>pixelbrat-xxxxxx</code> (or the camera's name, if you changed it)</td><td>WPA2. The password is made up at first start and shown only on the USB console (<code>wifi status</code>). Requests that arrive through the access point count as trusted: they may change WiFi, the name and the board without a web password.</td></tr>
+      </tbody>
+    </table>
+    <p class="ps_small ps_muted">The access point starts when no WiFi is saved, when the saved network has been out of reach for 20 seconds, or on <code>wifi ap on</code> / <code>wifi ap only</code>. See <a href="reference.html#cmd-wifi"><code>wifi</code> in the reference</a>.</p>
+  </div>
+</section>
+
+<section id="http" class="ps_card" aria-labelledby="http-h">
+  <div class="ps_card_head"><h2 id="http-h">HTTP API</h2><span class="ps_tag">port 80</span></div>
+  <div class="ps_card_body">
+    <p><code>GET /api</code> on a camera lists every route with its parameters; the <a href="reference.html#api">reference</a> has the same list. The conventions:</p>
+    <ul>
+      <li><b>Reads</b> (<code>GET</code>) return the document itself, for example the object from <code>/api/status</code>.</li>
+      <li><b>Writes</b> (<code>POST</code>) need <code>Content-Type: application/json</code> (otherwise <code>415</code>) and a JSON object body of up to 8 KB. They answer <code>{"ok": true, "&lt;thing&gt;": {…}}</code>, for example <code>{"ok": true, "record": {…}}</code>.</li>
+      <li><b>Errors</b> are <code>{"ok": false, "error": "text a person can read"}</code> with a status: <code>400</code> bad input, <code>401</code> password required, <code>403</code> cross-site or not trusted, <code>404</code> no such route or file, <code>409</code> cannot start now (already recording, no card), <code>415</code> not JSON, <code>503</code> camera or SD card not available.</li>
+      <li><code>POST /api/camera</code> applies each key on its own and answers <code>{"ok", "errors": {"&lt;key&gt;": "why"}, "camera": {…}}</code>, with <code>400</code> if any key failed.</li>
+      <li><code>/capture</code> returns <code>image/jpeg</code> with headers <code>X-Frame-Seq</code>, <code>X-Timestamp</code> (seconds since boot, with microseconds), <code>X-Frame-Size</code> (<code>WxH</code>), and with <code>?save=1</code> <code>X-Saved-Path</code> or <code>X-Save-Error</code>.</li>
+      <li>Replies carry <code>Cache-Control: no-store</code>.</li>
+    </ul>
+    <h3>Password</h3>
+    <p>With a web password set (<code>auth set &lt;password&gt;</code>), every request on port 80 needs HTTP Basic auth. The user name is ignored; the password is compared in constant time. Without it the camera answers <code>401</code> with <code>WWW-Authenticate: Basic realm="pixelbrat"</code>.</p>
+    <h3>Origin and CORS</h3>
+    <ul>
+      <li>A request with no <code>Origin</code> header (curl, Python, any script) is accepted.</li>
+      <li>A <code>POST</code> or <code>DELETE</code> from a browser must come from the camera's own page: its <code>Origin</code> must be <code>http://</code> plus the <code>Host</code> it talks to. Otherwise <code>403</code>. The JSON content type also stops plain cross-site forms.</li>
+      <li>CORS is off by default. Turn it on (Settings in the web app, or <code>POST /api/config {"cors": true}</code>) to use the API from your own web page: replies then carry <code>Access-Control-Allow-Origin: *</code>, and <code>OPTIONS</code> preflights allow <code>GET, POST, DELETE</code> with <code>Content-Type</code> and <code>Authorization</code>.</li>
+      <li>The camera's page cannot be framed by another site (<code>X-Frame-Options: DENY</code>).</li>
+    </ul>
+    <div class="ps_grid2">
+      <div>
+        <p class="ps_small ps_muted">curl</p>
+        <pre>curl http://pixelbrat.local/api/status
+curl -o shot.jpg http://pixelbrat.local/capture
+curl -X POST -H 'Content-Type: application/json' \
+  -d '{"quality": 85}' http://pixelbrat.local/api/camera
+
+# with a password set
+curl -u any:secret http://pixelbrat.local/api/info</pre>
+      </div>
+      <div>
+        <p class="ps_small ps_muted">Python (<code>tools/pixelbrat.py</code>, standard library only)</p>
+        <pre>from pixelbrat import Camera
+cam = Camera("pixelbrat.local", password=None)
+print(cam.get("/api/status"))
+jpeg, meta = cam.capture()   # meta["seq"], …
+cam.post("/api/camera", {"quality": 85})</pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="stream" class="ps_card" aria-labelledby="stream-h">
+  <div class="ps_card_head"><h2 id="stream-h">MJPEG stream</h2><span class="ps_tag">port 81</span></div>
+  <div class="ps_card_body">
+    <p>The stream has its own small server on port 81, separate from the API, so a slow viewer never holds up the API. <code>GET http://&lt;camera&gt;:81/stream</code> answers <code>multipart/x-mixed-replace; boundary=pixelbratframe</code>. Each part is one JPEG with <code>Content-Length</code>, <code>X-Frame-Seq</code> and <code>X-Timestamp</code>. <code>GET /stream</code> on port 80 redirects there.</p>
+    <ul>
+      <li><b>Viewers:</b> up to 4 at once; a fifth gets <code>503 too many viewers</code>. A viewer that cannot take a frame within 5 seconds is dropped.</li>
+      <li><b>Rate:</b> <code>?fps=5</code> caps one viewer's rate. A slow viewer skips frames rather than falling behind.</li>
+      <li><b>Stopped:</b> after <code>stream stop</code> the server answers <code>503</code>.</li>
+      <li><b>Password:</b> HTTP Basic, or <code>?token=</code>. <code>GET /api/stream</code> returns the full URL with the token in it, for an <code>&lt;img&gt;</code> that cannot send a header. The token is an HMAC of the password under a random key that never leaves the camera, so it does not reveal the password; it changes when the password changes.</li>
+      <li><b>Pixels in a canvas:</b> the stream echoes the page's <code>Origin</code> when its host is the camera's, so the camera's own page can read frames for its filters. With CORS on it sends <code>*</code>.</li>
+    </ul>
+    <pre>curl -s http://pixelbrat.local/api/stream    # {"url": "http://…:81/stream?token=…", …}
+ffplay "http://pixelbrat.local:81/stream?fps=10"
+python3 tools/pixelbrat.py pixelbrat.local stream clip.mjpeg --seconds 10</pre>
+  </div>
+</section>
+
+<section id="events" class="ps_card" aria-labelledby="events-h">
+  <div class="ps_card_head"><h2 id="events-h">Events (Server-Sent Events)</h2></div>
+  <div class="ps_card_body">
+    <p><code>GET /api/events</code> keeps the connection open and pushes named events, each with one JSON object as its data. <code>status</code> comes at once on connect and then every 2 seconds; <code>record</code>, <code>timelapse</code>, <code>motion</code>, <code>storage</code> and <code>log</code> come as they happen. The data has the same shape as the matching <code>GET</code> route. The <a href="reference.html#events">reference</a> lists each event.</p>
+    <p>Use events to follow the camera instead of polling. The camera tells the browser to reconnect after 2 seconds if the link drops.</p>
+    <div class="ps_grid2">
+      <div>
+        <p class="ps_small ps_muted">JavaScript (the camera's own page, or with CORS on)</p>
+        <pre>const es = new EventSource('/api/events');
+es.addEventListener('status', e =&gt; show(JSON.parse(e.data)));
+es.addEventListener('log', e =&gt; console.log(JSON.parse(e.data).msg));</pre>
+      </div>
+      <div>
+        <p class="ps_small ps_muted">Terminal and Python</p>
+        <pre>curl -N http://pixelbrat.local/api/events
+
+for name, data in cam.events():
+    print(name, data)</pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="ws" class="ps_card" aria-labelledby="ws-h">
+  <div class="ps_card_head"><h2 id="ws-h">Web console: WebSocket and one-shot</h2></div>
+  <div class="ps_card_body">
+    <h3>WebSocket: <code>ws://&lt;camera&gt;/ws</code></h3>
+    <ul>
+      <li>Each connection is its own console session, with its own prompt (<code>pixelbrat&gt; </code>). Up to 3 at once; a fourth gets a line saying so and is closed.</li>
+      <li>Text frames both ways. Send a line ending in <code>\n</code>; the camera sends output with <code>\n</code> line endings. It does <b>not</b> echo what you type: the page shows it.</li>
+      <li><b>Heartbeat:</b> a frame holding only ENQ (<code>0x05</code>) is answered with ACK (<code>0x06</code>) and never reaches the console. The web app sends one every 12 seconds, drops ACKs from the output, and reconnects if it hears nothing for 30 seconds.</li>
+      <li><b>Origin:</b> the handshake must come from the camera's own page (or from a client that sends no <code>Origin</code>), even with CORS on. With a password set it needs HTTP Basic, which a browser sends for the page it already logged in to.</li>
+    </ul>
+    <pre>// in the browser's console, on http://pixelbrat.local/
+const ws = new WebSocket('ws://' + location.host + '/ws');
+ws.onmessage = m =&gt; console.log(m.data.replace(/\x06/g, ''));
+ws.onopen = () =&gt; ws.send('status\n');
+setInterval(() =&gt; ws.send('\x05'), 12000);   // heartbeat</pre>
+    <h3>One command: <code>POST /api/cli</code></h3>
+    <p>Runs one command line (up to 250 characters) and returns everything it printed (up to 16 KB), with no prompt. The web app falls back to this when no WebSocket gets through.</p>
+    <pre>curl -X POST -H 'Content-Type: application/json' \
+  -d '{"cmd": "cam quality"}' http://pixelbrat.local/api/cli
+# {"ok": true, "cmd": "cam quality", "output": "…"}
+
+python3 tools/pixelbrat.py pixelbrat.local cli "cam controls"</pre>
+    <p><code>GET /api/help</code> returns the console's help as JSON: <code>{"commands": [{"name", "summary"}, …]}</code>, or with <code>?topic=cam resolution</code> that topic's <code>usage</code>, <code>details</code>, <code>example</code> and <code>subtopics</code>.</p>
+  </div>
+</section>
+
+<section id="usb" class="ps_card" aria-labelledby="usb-h">
+  <div class="ps_card_head"><h2 id="usb-h">USB serial console</h2></div>
+  <div class="ps_card_body">
+    <p>The board's USB port, at 115200 baud. Enter is CR or LF. The console echoes what you type and ends lines with CRLF. The camera's log comes out here too, as lines starting <code>[pixelbrat]</code>: the address it got, WiFi problems, Bluetooth on and off.</p>
+    <p>USB is always trusted: every command works, and only here does <code>wifi status</code> show the access point's password.</p>
+    <pre>pio device monitor          # 115200 by default in platformio.ini
+screen /dev/tty.usbmodem* 115200</pre>
+  </div>
+</section>
+
+<section id="ble" class="ps_card" aria-labelledby="ble-h">
+  <div class="ps_card_head"><h2 id="ble-h">Bluetooth LE</h2></div>
+  <div class="ps_card_body">
+    <p>The camera advertises as <code>pixelbrat-xxxxxx</code> (or its name), with the WiFi setup service in the advertisement. It has three GATT services; the <a href="reference.html#ble">reference</a> lists every UUID. Bluetooth shares the radio with WiFi and slows it, so it runs only when needed: no WiFi saved, WiFi out of reach for 20 seconds, <code>ble open</code> or a long press on BOOT. It turns itself off once WiFi has been up for 2 minutes with nothing connected; <code>ble always on</code> keeps it on.</p>
+    <p>The camera asks for a 517-byte MTU. Notifications are not acknowledged, so the camera sends only a few per 10 ms and the photo protocol below can ask again for anything lost.</p>
+
+    <h3 id="ble-setup">WiFi setup service</h3>
+    <p>Write the SSID and password characteristics (plain text), then write <code>connect</code> to the command characteristic. Read the status characteristic (JSON) to follow along; it also notifies on a change, but a notification can be cut to the MTU, so read the value for the whole of it. Other commands: <code>retry</code>, <code>scan</code> (then read the networks characteristic: <code>[[ssid, rssi, secure], …]</code>), <code>forget</code>, <code>ap only</code>, <code>ap password</code>, <code>restart</code>, <code>always on</code>, <code>always off</code>.</p>
+    <p><b>The setup window.</b> Writes are accepted only while no WiFi is saved, while WiFi is not connected, for 5 minutes after the camera starts, and for 5 minutes after <code>ble open</code> or holding BOOT for 3 seconds. Outside it, writes are ignored and the next status says <code>"refused": true</code>; <code>"setup"</code> in the status says whether the window is open. The password characteristic is write-only.</p>
+
+    <h3 id="ble-photo">Photo service</h3>
+    <ol class="ps_steps">
+      <li>If the camera has a web password, write <code>auth &lt;password&gt;</code> to the control characteristic first and wait for <code>{"state": "ready"}</code>. A wrong one answers <code>error</code> after a 1-second delay. Without it, <code>snap</code> answers <code>error</code> with "password needed". Every info after a command says <code>"password": true</code> or <code>false</code>.</li>
+      <li>Write <code>snap</code>. The info characteristic notifies <code>{"state": "sending", "size", "crc", "seq", "width", "height"}</code>. The photo is at the photo resolution, as <code>/capture</code>.</li>
+      <li>Data notifications follow. Each is a 4-byte little-endian <b>offset</b>, then up to MTU − 7 bytes of the JPEG (at most 508). Place each piece at its offset. Pieces can arrive before the <code>sending</code> info: keep them.</li>
+      <li>When the info says <code>sent</code>, look for gaps and write <code>resend &lt;offset&gt; &lt;length&gt;</code> for each one. The camera keeps the photo for about 20 seconds after it was sent.</li>
+      <li>Check the CRC-32 (the zlib one) of the whole photo against <code>crc</code>.</li>
+    </ol>
+    <p>One command at a time: wait for the info before writing the next. <code>cancel</code> stops sending. <code>docs/js/blephoto.js</code> does the reassembly and the CRC; <code>docs/js/setup.js</code> drives it. On a XIAO with a 512-byte MTU this runs at 30 to 45 KB/s.</p>
+    <pre>// Web Bluetooth (Chrome, Edge); UUIDs from the reference
+const SETUP = 'b7e10001-3c4d-4e8a-9f21-7069786c6272', PHOTO = 'b7e10007-3c4d-4e8a-9f21-7069786c6272';
+const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [SETUP] }], optionalServices: [PHOTO] });
+const ph = await (await dev.gatt.connect()).getPrimaryService(PHOTO);
+const ctrl = await ph.getCharacteristic('b7e10008-3c4d-4e8a-9f21-7069786c6272');
+const info = await ph.getCharacteristic('b7e10009-3c4d-4e8a-9f21-7069786c6272');
+const data = await ph.getCharacteristic('b7e1000a-3c4d-4e8a-9f21-7069786c6272');
+const asm = { pieces: [] };
+data.addEventListener('characteristicvaluechanged', e =&gt; {
+  const v = e.target.value;            // DataView: offset, then bytes
+  asm.pieces.push([v.getUint32(0, true), new Uint8Array(v.buffer, v.byteOffset + 4, v.byteLength - 4).slice()]);
+});
+info.addEventListener('characteristicvaluechanged', e =&gt; console.log(new TextDecoder().decode(e.target.value)));
+await data.startNotifications(); await info.startNotifications();
+await ctrl.writeValueWithResponse(new TextEncoder().encode('snap'));</pre>
+
+    <h3 id="ble-console">Console (Nordic UART)</h3>
+    <p>The standard Nordic UART service, so any BLE terminal app works. Write keystrokes or lines to RX; output arrives as TX notifications. Each connection starts a fresh session. The console does not echo (the app shows what you type) and ends lines with CRLF. The Connect page writes in 20-byte pieces, which suits any MTU.</p>
+    <p>It asks for no password. Camera commands work at any time; commands that could lock you out need the setup window (see <a href="#console">trust</a>).</p>
+  </div>
+</section>
+
+<section id="same" class="ps_card" aria-labelledby="same-h">
+  <div class="ps_card_head"><h2 id="same-h">The same thing over every channel</h2></div>
+  <div class="ps_card_body">
+    <p>One command table sits behind every path. Here is one task, a photo, and one setting, JPEG quality, over each channel.</p>
+    <table>
+      <thead><tr><th>Channel</th><th>Take a photo</th><th>Set JPEG quality to 85</th></tr></thead>
+      <tbody>
+        <tr><td>HTTP</td><td><code>GET /capture</code> (the JPEG), <code>?save=1</code> also stores it</td><td><code>POST /api/camera {"quality": 85}</code></td></tr>
+        <tr><td>Python</td><td><code>pixelbrat.py &lt;host&gt; snap shot.jpg</code></td><td><code>pixelbrat.py &lt;host&gt; set quality=85</code></td></tr>
+        <tr><td>Console: USB, web, Bluetooth, <code>/api/cli</code></td><td><code>cam capture save</code> (stores it on the card; a console carries text, not the JPEG)</td><td><code>cam quality 85</code></td></tr>
+        <tr><td>Bluetooth photo service</td><td>write <code>snap</code>, collect the pieces</td><td>use the Bluetooth console</td></tr>
+        <tr><td>Status, any channel</td><td colspan="2"><code>GET /api/status</code>, the <code>status</code> event, the <code>status</code> command, or the Bluetooth status characteristic</td></tr>
+      </tbody>
+    </table>
+    <p>Each change made over HTTP or Bluetooth appears in every open console as the command that does the same, so the web app's buttons teach the commands:</p>
+    <pre># web (192.168.1.20): cam quality 85
+# bluetooth: photo 1600x1200, 75 KB sent (like cam capture)
+pixelbrat&gt; </pre>
+    <p>Each such line starts with <code>ESC[2K</code> and a carriage return, which erases the prompt line in a terminal; then comes <code># </code> and the text, and the prompt is printed again below. Lines from the web go to USB, the Bluetooth console and every web console; lines from Bluetooth go to USB and the web consoles. Commands typed into a console are not repeated to the others. Up to 8 lines wait to be printed; past that the oldest is dropped.</p>
+  </div>
+</section>
+
+<section id="console" class="ps_card" aria-labelledby="console-h">
+  <div class="ps_card_head"><h2 id="console-h">The console (CLI)</h2></div>
+  <div class="ps_card_body">
+    <p>The console is built on <a href="https://github.com/deftio/xelp">xelp</a>. Every channel runs the same commands with the same help text. <code>help</code> lists the commands; <code>help &lt;command&gt;</code> and <code>help &lt;command&gt; &lt;subcommand&gt;</code> explain one in full, with arguments, ranges and an example. <code>GET /api/help</code> serves the same text as JSON. The full list is in the <a href="reference.html#commands">reference</a>.</p>
+    <table>
+      <thead><tr><th>Console</th><th>Reached by</th><th>Echo</th><th>Line ends out</th><th>Trusted</th></tr></thead>
+      <tbody>
+        <tr><td>USB</td><td>serial, 115200</td><td>yes</td><td>CRLF</td><td>always</td></tr>
+        <tr><td>Bluetooth</td><td>Nordic UART</td><td>no</td><td>CRLF</td><td>while the setup window is open</td></tr>
+        <tr><td>Web</td><td><code>/ws</code>, one session each</td><td>no</td><td>LF</td><td>with a web password set, or through the camera's access point</td></tr>
+        <tr><td>One-shot</td><td><code>POST /api/cli</code></td><td>no</td><td>LF</td><td>as the web</td></tr>
+      </tbody>
+    </table>
+    <h3>Trust: what is locked</h3>
+    <p>Commands that could lock the owner out need a trusted console. Elsewhere they print why they are locked and do nothing:</p>
+    <ul>
+      <li><code>wifi</code> (everything but <code>wifi status</code> and <code>wifi scan</code>)</li>
+      <li><code>name &lt;new&gt;</code>, <code>board &lt;name&gt;</code>, <code>auth set</code> / <code>auth off</code></li>
+      <li><code>reboot</code>, <code>config reset all</code>, <code>fs format yes</code></li>
+      <li><code>ble open</code>, <code>ble always on|off</code></li>
+    </ul>
+    <p>The HTTP routes follow the same rule: <code>POST /api/wifi</code>, and <code>POST /api/config</code> with <code>name</code> or <code>ap_fallback</code>, answer <code>403</code> unless a password is set or the request came through the camera's access point.</p>
+  </div>
+</section>
+
+<section id="security" class="ps_card" aria-labelledby="security-h">
+  <div class="ps_card_head"><h2 id="security-h">Security notes</h2></div>
+  <div class="ps_card_body">
+    <ul>
+      <li><b>Never sent:</b> the WiFi password, the web password and the access point password are not returned by any route, event, console command, log line or Bluetooth characteristic. The one exception: the access point password on the USB console.</li>
+      <li><b>A web password</b> (<code>auth set</code>) changes each channel: port 80 (API, events, web console) needs HTTP Basic; the stream needs Basic or the token; Bluetooth photos need <code>auth &lt;password&gt;</code>; the web consoles become trusted. USB and the Bluetooth console do not ask for it.</li>
+      <li><b>No encryption:</b> HTTP has no TLS, and Bluetooth here has no pairing, so a password crosses the network or the air in the clear. Keep the camera off the internet; use a VPN to reach it from outside.</li>
+    </ul>
+    <p class="ps_small ps_muted">The full threat model is in <a href="https://github.com/deftio/pixelbrat/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+  </div>
+</section>
+</main>
+
+<footer class="ps_footer">
+  <div class="ps_footer_in">
+    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.2 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
+    <nav class="ps_footer_links" aria-label="Footer">
+      <a href="./">Home</a><a href="demo.html">Demo</a><a href="setup.html">Connect</a><a href="flash.html">Flash</a><a href="api.html">API</a><a href="reference.html">Reference</a><a href="docs.html">Docs</a><a href="https://github.com/deftio/pixelbrat">GitHub</a><a href="llms.txt">llms.txt</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

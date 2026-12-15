@@ -170,7 +170,8 @@ function createMock(opts) {
       return send(res, 200, fs.readFileSync(f), { 'Content-Type': MIME[path.extname(f)] });
     }
     if (m === 'OPTIONS') return st.cors ? send(res, 204, '', { 'Access-Control-Allow-Methods': 'GET, POST, DELETE', 'Access-Control-Allow-Headers': 'Content-Type, Authorization' }) : err(res, 404, 'not found');
-    if (!authorized(req, url)) return send(res, 401, { ok: false, error: 'password required' }, { 'WWW-Authenticate': 'Basic realm="pixelbrat"' });
+    // As the firmware: the stream token opens GET /stream (the redirect) and nothing else here.
+    if (!authorized(req, m === 'GET' && p === '/stream' ? url : null)) return send(res, 401, { ok: false, error: 'password required' }, { 'WWW-Authenticate': 'Basic realm="pixelbrat"' });
     if ((m === 'POST' || m === 'DELETE') && !st.cors && req.headers.origin && req.headers.origin !== 'http://' + req.headers.host)
       return err(res, 403, 'cross-origin request refused (turn on CORS in Settings to allow it)');
     let j = {};
