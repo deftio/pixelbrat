@@ -207,7 +207,8 @@ test('timelapse in step: align and at_ms need the clock; the first photo waits',
     assert.equal(t.active, true);
     assert.equal(t.shots, 0);
     assert.ok(Math.abs(t.first_at_ms - at) < 50, 'first_at_ms is the planned time');
-    assert.ok(t.next_in_ms > 2000 && t.next_in_ms <= 3000, 'counting down to the first photo');
+    // The camera's clock was set from ours a few ms ago and may trail it by that much.
+    assert.ok(t.next_in_ms > 2000 && t.next_in_ms <= 3100, 'counting down to the first photo: ' + t.next_in_ms);
     await P('/api/timelapse', { action: 'stop' });
     r = await P('/api/timelapse', { action: 'start', interval_ms: 10000, align: true });
     const u = (await r.json()).timelapse;
