@@ -40,6 +40,32 @@ bool photoSave(const FrameRef& f, const char* dir, String& pathOut, String& err)
   return storageSave(pathOut.c_str(), f.data(), f.len(), err);
 }
 
+bool photoSaveAs(const FrameRef& f, const char* name, bool numbered, String& pathOut, String& err) {
+  if (!f) { err = "no frame"; return false; }
+  char p[PATH_MAX_LEN + 1];
+  if (!snapPath(name, PB_DIR_PHOTOS, p, sizeof p)) {
+    err = "not a file name for a photo (letters, digits, - _ . and /; .jpg or no extension)";
+    return false;
+  }
+  if (!storageEnsureMounted()) { err = "no SD card mounted"; return false; }
+  bool isDir;
+  uint64_t size;
+  if (storageStat(p, isDir, size)) {
+    if (isDir) { err = String(p) + " is a folder"; return false; }
+    if (numbered) {
+      char q[PATH_MAX_LEN + 1];
+      unsigned i = 1;
+      for (; i < 10000; i++)
+        if (!pathNumbered(p, i, q, sizeof q) || !storageStat(q, isDir, size)) break;
+      if (i == 10000 || !pathNumbered(p, i, q, sizeof q)) { err = "no free numbered name"; return false; }
+      strcpy(p, q);
+    }
+  }
+  if (jobsUsesPath(p)) { err = "in use by a recording or timelapse"; return false; }
+  pathOut = p;
+  return storageSave(p, f.data(), f.len(), err);
+}
+
 // =====================================================================================
 // Recording: MJPEG in AVI. A 224-byte header (rewritten at the end), one '00dc' chunk
 // per JPEG, and an idx1 index kept in PSRAM until the file is closed.

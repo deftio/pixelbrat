@@ -4,7 +4,7 @@
 Flash it on a Seeed Studio XIAO ESP32S3 Sense, an ESP32-S3-EYE, a Freenove ESP32-S3 CAM or a similar board.
 Then watch, capture, record, timelapse and filter in any browser, or drive it from a script over HTTP, USB or Bluetooth.
 
-[![Version](https://img.shields.io/badge/version-0.1.4-0891b2.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.5-0891b2.svg)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-BSD--2--Clause-blue.svg)](LICENSE)
 [![CI](https://github.com/deftio/pixelbrat/actions/workflows/ci.yml/badge.svg)](https://github.com/deftio/pixelbrat/actions/workflows/ci.yml)
 [![Platform](https://img.shields.io/badge/ESP32--S3-PlatformIO-teal.svg)](platformio.ini)
@@ -145,6 +145,7 @@ one command at a time.
 | `stats` | frame rate, throughput, dropped frames, memory, network |
 | `reboot` | restart the camera |
 | `cam` | camera: info, resolution (video and photo), fps, quality, controls, capture |
+| `snap` | take a photo and save it to the SD card, by time or under a name |
 | `stream` | the MJPEG stream on port 81: start, stop, status, stats |
 | `record` | video to the SD card (MJPEG AVI): start, stop, status |
 | `timelapse` | photos at an interval to the SD card |
@@ -156,6 +157,7 @@ one command at a time.
 | `config` | settings: show, save, reset |
 | `time` | device clock: show, set, NTP |
 | `peers` | other Pixelbrat cameras on this WiFi (mDNS) |
+| `post` | send a new photo, or a file from the SD card, to a web address (HTTP POST) |
 | `auth` | web password: status, set, off |
 | `board` | board profile: pins, SD wiring, LED |
 
@@ -222,14 +224,15 @@ a photo from every camera at once, a timelapse that shoots on the same instants 
 in step, one camera's settings copied to the others, and every SD card mirrored to a folder. It adds the
 cameras' passwords itself, so the browser needs none; it listens only on the computer it runs on unless you
 share it, and then asks for a password of its own. Python 3.9+, standard library only (Bluetooth commands
-need `bleak`). `python3 tools/hub/pixelbrat_hub.py serve`, then open http://127.0.0.1:8090/.
+need `bleak`). `python3 tools/hub/pixelbrat_hub.py serve`, then open http://127.0.0.1:8090/. Shared on the
+network, it also takes files the cameras send it with `post` (`/hub/upload`).
 Details, security and a systemd unit for a Pi: [tools/hub/README.md](tools/hub/README.md).
 
 ## Files on the SD card
 
 | Folder | What goes there |
 |--------|-----------------|
-| `/photos` | photos saved from the app, the API or the BOOT button: `20261212-143005.jpg` |
+| `/photos` | photos saved from the app, the API, the BOOT button or `snap`: `20261212-143005.jpg`, or the name you gave (`snap door` → `door.jpg`) |
 | `/videos` | recordings: `20261212-143005.avi` (MJPEG in AVI; plays in VLC, ffplay and the app's Files view) |
 | `/timelapse/<time>/` | `frame_00001.jpg`, `frame_00002.jpg`, … |
 | `/motion` | photos and clips saved by the motion trigger |
@@ -357,7 +360,7 @@ What the camera and the website do with your data: [PRIVACY.md](PRIVACY.md) (in 
 
 ## Version and licence
 
-**Version 0.1.4**. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+**Version 0.1.5**. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 Pixelbrat is © 2026 M. A. Chatterjee ([deftio](https://github.com/deftio)), released under the [BSD-2-Clause licence](LICENSE).
 It is built with other people's code, which keeps its own licence: bitwrench, quikdown and xelp (BSD-2-Clause), esp32-camera and the Arduino-ESP32 core (Apache-2.0 and LGPL), ESPAsyncWebServer and AsyncTCP (LGPL), and on the website's Flash page esptool-js (Apache-2.0) and pako (MIT).

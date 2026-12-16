@@ -64,6 +64,31 @@ const char* pathExt(const char* path) {
   return (d && d != b) ? d + 1 : "";
 }
 
+bool snapPath(const char* arg, const char* dir, char* out, size_t n) {
+  if (!arg || !*arg || !dir) return false;
+  char tmp[PATH_MAX_LEN * 2 + 8];
+  int w = strchr(arg, '/') ? snprintf(tmp, sizeof tmp, "%s", arg) : snprintf(tmp, sizeof tmp, "%s/%s", dir, arg);
+  if (w < 0 || (size_t)w >= sizeof tmp - 4) return false;
+  const char* e = pathExt(tmp);
+  if (!*e) {
+    if (tmp[w - 1] == '/') return false;   // a folder, not a file name
+    strcat(tmp, ".jpg");
+  } else if (strcasecmp(e, "jpg") != 0 && strcasecmp(e, "jpeg") != 0) {
+    return false;
+  }
+  if (!pathSanitize(tmp, out, n)) return false;
+  return strcmp(pathBase(out), "") != 0 && pathBase(out)[0] != '.';
+}
+
+bool pathNumbered(const char* path, unsigned i, char* out, size_t n) {
+  if (!path) return false;
+  const char* base = pathBase(path);
+  const char* dot = strrchr(base, '.');
+  if (!dot || dot == base) dot = base + strlen(base);
+  int w = snprintf(out, n, "%.*s-%u%s", (int)(dot - path), path, i, dot);
+  return w > 0 && (size_t)w < n && (size_t)w <= PATH_MAX_LEN;
+}
+
 const char* mimeFor(const char* path) {
   const char* e = pathExt(path);
   struct M { const char* ext; const char* mime; };

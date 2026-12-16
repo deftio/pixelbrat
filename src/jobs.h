@@ -12,6 +12,10 @@ void jobsBegin();
 // ---- photos ----
 // Saves the frame as <dir>/<time>.jpg. pathOut gets the file name.
 bool photoSave(const FrameRef& f, const char* dir, String& pathOut, String& err);
+// Saves the frame under a chosen name (`snap <name>`): a bare name goes in /photos, ".jpg" is added
+// when missing. numbered false replaces a file of that name; true keeps it and saves as name-1.jpg,
+// name-2.jpg ... instead.
+bool photoSaveAs(const FrameRef& f, const char* name, bool numbered, String& pathOut, String& err);
 
 // ---- recording ----
 // seconds 0 = until stopped; fps 0 = the camera's rate. dir: /videos (or /motion for clips).

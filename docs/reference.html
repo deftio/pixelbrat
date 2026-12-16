@@ -38,7 +38,7 @@
 
 <header class="ps_topnav">
   <nav class="ps_topnav_in" aria-label="Main">
-    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.4</span></a>
+    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.5</span></a>
     <div class="ps_tabs">
       <a href="./" class="ps_tab">Home</a>
       <a href="demo.html" class="ps_tab">Demo</a>
@@ -138,7 +138,7 @@ es.addEventListener('motion', e => { const m = JSON.parse(e.data); if (m.trigger
 </section>
 
 <section id="commands" class="ps_card" aria-labelledby="commands-h">
-  <div class="ps_card_head"><h2 id="commands-h">Console commands</h2><span class="ps_tag">35 topics</span></div>
+  <div class="ps_card_head"><h2 id="commands-h">Console commands</h2><span class="ps_tag">37 topics</span></div>
   <div class="ps_card_body">
 <p>The same commands on USB serial (115200 baud), Bluetooth (Nordic UART) and the web console. <code>help &lt;command&gt;</code> on the camera prints all of this.</p>
 <h3 id="cmd-help"><code>help</code>: list commands, or explain one: help cam resolution</h3>
@@ -182,6 +182,20 @@ cam resolution photo UXGA
 cam quality 80
 cam exposure_auto off</pre>
 <ul><li><code>cam info</code>: sensor model, id, maximum resolution, formats</li><li><code>cam status</code>: video and photo resolutions, fps target and measured, quality, frame counters</li><li><code>cam resolution</code>: show or set the video and photo resolutions</li><li><code>cam resolutions</code>: resolutions the installed sensor supports</li><li><code>cam formats</code>: pixel formats delivered (JPEG)</li><li><code>cam fps</code>: target frame rate (a cap; 0 = as fast as possible)</li><li><code>cam quality</code>: JPEG quality, 1-100 (higher is better and larger)</li><li><code>cam controls</code>: every control this sensor supports: range, default, current</li><li><code>cam capture</code>: take a photo at the photo resolution: details, or save it to the SD card</li><li><code>cam reset</code>: restore the default camera settings</li></ul>
+<h3 id="cmd-snap"><code>snap</code>: take a photo and save it to the SD card, by time or under a name</h3>
+<pre>snap
+snap &lt;name | path&gt;
+snap &lt;name | path&gt; inc</pre>
+<p>snap alone saves /photos/&lt;date&gt;-&lt;time&gt;.jpg (UTC; before the clock is set, boot&lt;n&gt;-&lt;seconds&gt;),
+adding -2, -3 ... when two photos share a second. With a name the photo goes to that file:
+a bare name goes in /photos, a path (with /) where it says, and .jpg is added when there is no
+extension. A file of that name is replaced. With inc it is kept and the photo is saved as
+&lt;name&gt;-1.jpg, &lt;name&gt;-2.jpg ... (the first number free). Folders are made as needed. Photos use
+the photo resolution (cam resolution photo).</p>
+<p class="ps_small ps_muted">Example</p><pre>snap
+snap door
+snap /garden/east.jpg
+snap door inc</pre>
 <h3 id="cmd-stream"><code>stream</code>: the MJPEG stream on port 81: start, stop, status, stats</h3>
 <pre>stream start | stop | status | stats</pre>
 <p>`stream stop` disconnects viewers and refuses new ones until `stream start`. Open the stream at
@@ -296,6 +310,17 @@ the hub, NTP, or POST /api/time.</p>
 <pre>peers</pre>
 <p>Lists the cameras found by mDNS (_pixelbrat._tcp), not this one. Looks again when the last look
 is older than 30 s; the answer then comes on the next call. Empty when not on a WiFi network.</p>
+<h3 id="cmd-post"><code>post</code>: send a new photo, or a file from the SD card, to a web address (HTTP POST)</h3>
+<pre>post
+post &lt;http://address&gt; [path]</pre>
+<p>Sends one HTTP POST whose body is the photo or file, with headers saying where it came from
+(X-Pixelbrat-Camera, X-Pixelbrat-Id, X-File-Name, X-File-Path, X-Epoch-Ms; see the API guide).
+Without a path it takes a new photo at the photo resolution. Plain http:// only; a user name and
+password in the address (http://user:pass@host/...) go as HTTP Basic auth. The hub takes uploads
+at /hub/upload. It runs in the background, one at a time: the result goes to the log, and post
+alone shows the last one. Over Bluetooth and the web console this needs trust (see help auth).</p>
+<p class="ps_small ps_muted">Example</p><pre>post http://192.168.1.20:8090/hub/upload
+post http://pixelbrat:secret@hub.local:8090/hub/upload /videos/clip.avi</pre>
 <h3 id="cmd-auth"><code>auth</code>: web password: status, set, off</h3>
 <pre>auth status
 auth set &lt;password&gt;
@@ -442,7 +467,7 @@ board &lt;name&gt;</pre>
 
 <footer class="ps_footer">
   <div class="ps_footer_in">
-    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.4 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
+    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.5 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
     <nav class="ps_footer_links" aria-label="Footer">
       <a href="./">Home</a><a href="demo.html">Demo</a><a href="setup.html">Connect</a><a href="flash.html">Flash</a><a href="api.html">API</a><a href="reference.html">Reference</a><a href="docs.html">Docs</a><a href="https://github.com/deftio/pixelbrat">GitHub</a><a href="llms.txt">llms.txt</a>
     </nav>

@@ -34,11 +34,12 @@ with a test that fails without it. CI runs `make test` only; run `make build` yo
 |------|------|
 | `VERSION` | **The only place the version is set.** `tools/version.py` generates `include/version.h` (`PB_VERSION`) before each firmware build and writes the README, website pages, `llms.txt` and the bug template (`make version`). `--check` (in `make test`) fails if any copy is stale |
 | `src/config.h` | Name, defaults, limits (frame slots, viewers, timeouts, folders) |
-| `src/core/` | **Hardware-free code, unit-tested natively**: `json` (writer and a small reader), `avi` (header, index, rollover), `motion` (detector), `timelapse` (clock), `stats` (rate meters, formatting), `paths` (safe SD paths, names), and the tables: `help` (every command and subcommand), `routes` (the HTTP API), `controls` (camera controls), `resolutions`, `boards` (pin maps). Put new pure logic here |
+| `src/core/` | **Hardware-free code, unit-tested natively**: `json` (writer and a small reader), `avi` (header, index, rollover), `motion` (detector), `timelapse` (clock), `stats` (rate meters, formatting), `paths` (safe SD paths, names, `snap` names), `url` (addresses `post` sends to), and the tables: `help` (every command and subcommand), `routes` (the HTTP API), `controls` (camera controls), `resolutions`, `boards` (pin maps). Put new pure logic here |
 | `src/camera.*` | Acquisition task (core 1): frame slots (ref-counted, PSRAM), demand-driven pacing, controls via the sensor's setters, supported-control probing |
 | `src/stream.*` | The MJPEG server on port 81: accept task, one task per viewer, auth, CORS |
 | `src/net.*` | WiFi (station, retry, AP fallback), mDNS, the HTTP API (ESPAsyncWebServer), SSE, WebSocket console, access control (password, Origin, trust) |
 | `src/jobs.*` | Recording (AVI), timelapse, motion (decode, detect, act) tasks and their JSON |
+| `src/post.*` | The `post` command: one HTTP POST of a new photo or an SD file to a web address, in a task of its own (the hub's `/hub/upload` receives it) |
 | `src/storage.*` | SD card (SD_MMC 1-bit or SPI per board), listing, safe file operations |
 | `src/ble.cpp` | Bluetooth, started only when needed: WiFi provisioning (setup window), photos (`src/core/link.*` for the packets; `docs/js/blephoto.js` puts them back together) and the Nordic UART console. UUIDs shared with `docs/js/blecam.js` (used by `setup.js` and `multicam.js`, the Connect page's one-camera and several-camera sections) and `docs/reference.html` |
 | `src/cli.*` | The console on [xelp](https://github.com/deftio/xelp): one command table (`kCommands`), sessions for USB, Bluetooth, each WebSocket and one-shot HTTP; trust rules (`locked()`) |

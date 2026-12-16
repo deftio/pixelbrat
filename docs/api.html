@@ -38,7 +38,7 @@
 
 <header class="ps_topnav">
   <nav class="ps_topnav_in" aria-label="Main">
-    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.4</span></a>
+    <a href="./" class="ps_logo" aria-label="Pixelbrat home"><img src="img/logo.svg" width="26" height="26" alt="">Pixelbrat<span class="pb_ver">v0.1.5</span></a>
     <div class="ps_tabs">
       <a href="./" class="ps_tab">Home</a>
       <a href="demo.html" class="ps_tab">Demo</a>
@@ -59,7 +59,7 @@
 <div class="ps_pagehead"><div class="ps_pagehead_in">
   <h1>Pixelbrat API guide</h1>
   <p>How to talk to a Pixelbrat camera: which channel carries what, in which format, with which password, and a short working example for each. The <a href="reference.html">reference</a> lists every route, command and Bluetooth UUID; this page explains how they fit together.</p>
-  <p class="ps_small" style="margin-top:8px"><a href="#channels">Channels</a> · <a href="#reach">Reaching it</a> · <a href="#remote">Using it remotely</a> · <a href="#http">HTTP API</a> · <a href="#stream">Stream</a> · <a href="#events">Events</a> · <a href="#ws">Web console</a> · <a href="#multi">Several cameras</a> · <a href="#hub">Hub</a> · <a href="#usb">USB</a> · <a href="#ble">Bluetooth</a> · <a href="#same">Same task, every channel</a> · <a href="#console">Console</a> · <a href="#security">Security</a></p>
+  <p class="ps_small" style="margin-top:8px"><a href="#channels">Channels</a> · <a href="#reach">Reaching it</a> · <a href="#remote">Using it remotely</a> · <a href="#http">HTTP API</a> · <a href="#stream">Stream</a> · <a href="#events">Events</a> · <a href="#ws">Web console</a> · <a href="#multi">Several cameras</a> · <a href="#hub">Hub</a> · <a href="#post">Sending files out</a> · <a href="#usb">USB</a> · <a href="#ble">Bluetooth</a> · <a href="#same">Same task, every channel</a> · <a href="#console">Console</a> · <a href="#security">Security</a></p>
 </div></div>
 
 <main class="ps_main">
@@ -338,6 +338,39 @@ python3 tools/hub/pixelbrat_hub.py pull --every 30           # mirror the SD car
   </div>
 </section>
 
+<section id="post" class="ps_card" aria-labelledby="post-h">
+  <div class="ps_card_head"><h2 id="post-h">Sending files out: <code>post</code></h2></div>
+  <div class="ps_card_body">
+    <p>Everything above has a client asking the camera. The console command <code>post</code> turns that round: the camera sends a new photo, or a file from its card, to a web address of yours with one HTTP <code>POST</code>.</p>
+    <pre>post http://192.168.1.20:8090/hub/upload                      # a new photo
+post http://192.168.1.20:8090/hub/upload /photos/door.jpg     # a file from the card
+post                                                          # how the last one went</pre>
+    <p>The body is the file itself, with its type in <code>Content-Type</code> (<code>image/jpeg</code>, <code>video/x-msvideo</code> …) and its length in <code>Content-Length</code>. Headers say where it came from:</p>
+    <table>
+      <thead><tr><th>Header</th><th></th></tr></thead>
+      <tbody>
+        <tr><td><code>X-Pixelbrat-Camera</code>, <code>X-Pixelbrat-Id</code>, <code>X-Pixelbrat-Version</code></td><td>the camera's name, id and firmware</td></tr>
+        <tr><td><code>X-File-Name</code></td><td>the file's name; for a new photo, its time (<code>20261216-101500.jpg</code>)</td></tr>
+        <tr><td><code>X-File-Path</code></td><td>its path on the card (files only)</td></tr>
+        <tr><td><code>X-Epoch-Ms</code>, <code>X-Frame-Size</code></td><td>a new photo's time on the clock (when the clock is set) and size</td></tr>
+      </tbody>
+    </table>
+    <p>Any <code>2xx</code> answer counts as received. A user name and password in the address (<code>http://user:pass@host/…</code>) are sent as HTTP Basic auth. The camera speaks plain <code>http://</code> only, so post to something on your own network: <a href="#hub">the hub</a> takes uploads at <code>/hub/upload</code> and saves them as <code>&lt;files&gt;/&lt;camera&gt;/uploads/&lt;name&gt;</code>, never over another file. A receiver of your own can be this small:</p>
+    <pre>from http.server import BaseHTTPRequestHandler, HTTPServer
+import os
+
+class Receive(BaseHTTPRequestHandler):
+    def do_POST(self):
+        name = os.path.basename(self.headers.get("X-File-Name") or "upload.bin")
+        with open(name, "wb") as f:
+            f.write(self.rfile.read(int(self.headers["Content-Length"])))
+        self.send_response(201); self.end_headers()
+
+HTTPServer(("0.0.0.0", 8000), Receive).serve_forever()</pre>
+    <p class="ps_small ps_muted">The upload runs in the background, one at a time; the console answers at once and the result arrives in the log (and the <code>log</code> event). Connecting waits up to 5 s, and the server has 15 s to answer. <code>post</code> needs a trusted console (USB, Bluetooth with the setup window open, or the web console with a password set), because it makes the camera send data to any address. Photos to the card under a name of your choosing are <code>snap</code>: <code>snap door</code> replaces <code>/photos/door.jpg</code>, <code>snap door inc</code> keeps it and saves <code>door-1.jpg</code>, <code>door-2.jpg</code> …</p>
+  </div>
+</section>
+
 <section id="usb" class="ps_card" aria-labelledby="usb-h">
   <div class="ps_card_head"><h2 id="usb-h">USB serial console</h2></div>
   <div class="ps_card_body">
@@ -398,7 +431,7 @@ await ctrl.writeValueWithResponse(new TextEncoder().encode('snap'));</pre>
       <tbody>
         <tr><td>HTTP</td><td><code>GET /capture</code> (the JPEG), <code>?save=1</code> also stores it</td><td><code>POST /api/camera {"quality": 85}</code></td></tr>
         <tr><td>Python</td><td><code>pixelbrat.py &lt;host&gt; snap shot.jpg</code></td><td><code>pixelbrat.py &lt;host&gt; set quality=85</code></td></tr>
-        <tr><td>Console: USB, web, Bluetooth, <code>/api/cli</code></td><td><code>cam capture save</code> (stores it on the card; a console carries text, not the JPEG)</td><td><code>cam quality 85</code></td></tr>
+        <tr><td>Console: USB, web, Bluetooth, <code>/api/cli</code></td><td><code>snap</code> or <code>snap &lt;name&gt;</code> (stores it on the card; a console carries text, not the JPEG); <code>post &lt;url&gt;</code> sends one out</td><td><code>cam quality 85</code></td></tr>
         <tr><td>Bluetooth photo service</td><td>write <code>snap</code>, collect the pieces</td><td>use the Bluetooth console</td></tr>
         <tr><td>Status, any channel</td><td colspan="2"><code>GET /api/status</code>, the <code>status</code> event, the <code>status</code> command, or the Bluetooth status characteristic</td></tr>
       </tbody>
@@ -430,6 +463,7 @@ pixelbrat&gt; </pre>
       <li><code>wifi</code> (everything but <code>wifi status</code> and <code>wifi scan</code>)</li>
       <li><code>name &lt;new&gt;</code>, <code>board &lt;name&gt;</code>, <code>auth set</code> / <code>auth off</code></li>
       <li><code>reboot</code>, <code>config reset all</code>, <code>fs format yes</code></li>
+      <li><code>post &lt;url&gt;</code> (it sends data to any address)</li>
       <li><code>ble open</code>, <code>ble always on|off</code></li>
     </ul>
     <p>The HTTP routes follow the same rule: <code>POST /api/wifi</code>, and <code>POST /api/config</code> with <code>name</code> or <code>ap_fallback</code>, answer <code>403</code> unless a password is set or the request came through the camera's access point.</p>
@@ -451,7 +485,7 @@ pixelbrat&gt; </pre>
 
 <footer class="ps_footer">
   <div class="ps_footer_in">
-    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.4 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
+    <span><img src="img/logo.svg" width="18" height="18" alt=""> Pixelbrat v0.1.5 · BSD-2-Clause · built with <a href="https://github.com/deftio/bitwrench">bitwrench.js</a></span>
     <nav class="ps_footer_links" aria-label="Footer">
       <a href="./">Home</a><a href="demo.html">Demo</a><a href="setup.html">Connect</a><a href="flash.html">Flash</a><a href="api.html">API</a><a href="reference.html">Reference</a><a href="docs.html">Docs</a><a href="https://github.com/deftio/pixelbrat">GitHub</a><a href="llms.txt">llms.txt</a>
     </nav>

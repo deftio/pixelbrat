@@ -2,7 +2,7 @@
  * change the C++ tables and run `make data` (make test checks this file is current). */
 (function (root) {
   var data = {
-   "version": "0.1.4",
+   "version": "0.1.5",
    "help": [
     {
      "topic": "help",
@@ -138,6 +138,13 @@
      "example": ""
     },
     {
+     "topic": "snap",
+     "summary": "take a photo and save it to the SD card, by time or under a name",
+     "usage": "snap\nsnap <name | path>\nsnap <name | path> inc",
+     "details": "snap alone saves /photos/<date>-<time>.jpg (UTC; before the clock is set, boot<n>-<seconds>),\nadding -2, -3 ... when two photos share a second. With a name the photo goes to that file:\na bare name goes in /photos, a path (with /) where it says, and .jpg is added when there is no\nextension. A file of that name is replaced. With inc it is kept and the photo is saved as\n<name>-1.jpg, <name>-2.jpg ... (the first number free). Folders are made as needed. Photos use\nthe photo resolution (cam resolution photo).",
+     "example": "snap\nsnap door\nsnap /garden/east.jpg\nsnap door inc"
+    },
+    {
      "topic": "stream",
      "summary": "the MJPEG stream on port 81: start, stop, status, stats",
      "usage": "stream start | stop | status | stats",
@@ -234,6 +241,13 @@
      "usage": "peers",
      "details": "Lists the cameras found by mDNS (_pixelbrat._tcp), not this one. Looks again when the last look\nis older than 30 s; the answer then comes on the next call. Empty when not on a WiFi network.",
      "example": ""
+    },
+    {
+     "topic": "post",
+     "summary": "send a new photo, or a file from the SD card, to a web address (HTTP POST)",
+     "usage": "post\npost <http://address> [path]",
+     "details": "Sends one HTTP POST whose body is the photo or file, with headers saying where it came from\n(X-Pixelbrat-Camera, X-Pixelbrat-Id, X-File-Name, X-File-Path, X-Epoch-Ms; see the API guide).\nWithout a path it takes a new photo at the photo resolution. Plain http:// only; a user name and\npassword in the address (http://user:pass@host/...) go as HTTP Basic auth. The hub takes uploads\nat /hub/upload. It runs in the background, one at a time: the result goes to the log, and post\nalone shows the last one. Over Bluetooth and the web console this needs trust (see help auth).",
+     "example": "post http://192.168.1.20:8090/hub/upload\npost http://pixelbrat:secret@hub.local:8090/hub/upload /videos/clip.avi"
     },
     {
      "topic": "auth",

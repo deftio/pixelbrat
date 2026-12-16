@@ -715,6 +715,28 @@
         case 'ble': p('Bluetooth "pixelbrat-5e1f00": advertising; WiFi setup window closed (simulated)'); break;
         case 'name': if (argv[1]) p('locked on the web console: set a password first (auth set, over USB), or connect through the camera\'s access point'); else p('name ' + cfg.name + ' (http://' + cfg.name + '.local/)'); break;
         case 'config': p('name ' + cfg.name + ', board ' + board.name + ', wifi "demo-network", ap fallback ' + (cfg.ap_fallback ? 'on' : 'off') + ', password none'); break;
+        case 'snap': {
+          // As the firmware (src/core/paths.cpp snapPath): a bare name goes in /photos, .jpg is added.
+          var inc = (argv[2] || '').toLowerCase() === 'inc', sp;
+          if (argv.length > 3 || (argv.length === 3 && !inc)) { usage('snap'); break; }
+          if (!a1) { sp = '/photos/' + stamp() + '.jpg'; for (var si = 2; files[sp]; si++) sp = '/photos/' + stamp() + '-' + si + '.jpg'; }
+          else {
+            var nm = a1.indexOf('/') >= 0 ? argv[1] : '/photos/' + argv[1], ext = (/\.([^./]+)$/.exec(nm) || [])[1];
+            if (!ext) nm += '.jpg';
+            sp = /^(jpe?g)$/i.test(ext || 'jpg') && !/\/$/.test(argv[1]) ? normPath(nm) : null;
+            if (!sp || /[\\:*?"<>|]/.test(sp)) { p('not saved: not a file name for a photo (letters, digits, - _ . and /; .jpg or no extension)'); break; }
+            if (dirs[sp]) { p('not saved: ' + sp + ' is a folder'); break; }
+            if (inc && files[sp]) { var stem = sp.replace(/(\.[^./]+)$/, ''), sx = sp.slice(stem.length); for (var ni = 1; files[stem + '-' + ni + sx]; ni++); sp = stem + '-' + ni + sx; }
+          }
+          for (var dp = sp.slice(0, sp.lastIndexOf('/')); dp; dp = dp.slice(0, dp.lastIndexOf('/'))) dirs[dp] = 1;   // folders as needed
+          var spath = sp; photo().then(function (b) { save(spath, b); });
+          p('saved ' + sp + ' (' + still.w + 'x' + still.h + ', about ' + fmtBytes(Math.round(still.w * still.h * 0.03)) + ')');
+          break;
+        }
+        case 'post':
+          if (!a1) p('nothing posted since boot');
+          else p('locked on the web console: set a password first (auth set, over USB), or connect through the camera\'s access point');
+          break;
         case 'peers':
           SIM_PEERS.forEach(function (x) { p(x.name + '  ' + x.ip + '  fw ' + x.fw + ' ' + x.board + ', ' + x.sensor + ' (simulated)'); });
           break;
@@ -757,7 +779,7 @@
         p('fps target ' + cam.fps + ', measured ' + fpsMeasured.toFixed(1)); return;
       }
       if (sub === 'controls') { D.controls.forEach(function (c) { p(ctlLine(c)); }); return; }
-      if (sub === 'capture') { p('frame ' + frameSeq + ': ' + still.w + 'x' + still.h + ' (photo resolution), about ' + fmtBytes(Math.round(still.w * still.h * 0.12))); if ((a[1] || '') === 'save') { var path = '/photos/' + stamp() + '.jpg'; photo().then(function (b) { save(path, b); }); p('saved ' + path); } return; }
+      if (sub === 'capture') { p('frame ' + frameSeq + ': ' + still.w + 'x' + still.h + ' (photo resolution), about ' + fmtBytes(Math.round(still.w * still.h * 0.03))); if ((a[1] || '') === 'save') { var path = '/photos/' + stamp() + '.jpg'; photo().then(function (b) { save(path, b); }); p('saved ' + path); } return; }
       if (sub === 'reset') { D.controls.forEach(function (c) { cam.ctl[c.name] = c.def; }); res = byName('HD'); still = byName('UXGA'); cam.fps = 15; setSize(); p('camera settings restored to defaults'); return; }
       var c = ctlDef(sub);
       if (!c) { p('unknown: cam ' + sub); usage('cam'); return; }

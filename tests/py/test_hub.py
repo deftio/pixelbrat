@@ -500,6 +500,63 @@ class HubPassword(unittest.TestCase):
         self.assertEqual(request("http://127.0.0.1:%d/" % srv.server_address[1], headers=auth("hub-pw"))[0], 200)
 
 
+class Upload(unittest.TestCase):
+    """POST /hub/upload: what a camera's `post` command sends."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        hub = hubmod.Hub(mdns=False, peers=False, files_dir=self.tmp)
+        srv = hubmod.make_server(hub, "127.0.0.1", 0, password="hub-pw")
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        self.url = "http://127.0.0.1:%d/hub/upload" % srv.server_address[1]
+        self.auth = {"Authorization": "Basic " + base64.b64encode(b"pixelbrat:hub-pw").decode()}
+
+    def post(self, data, ctype="image/jpeg", name="20261216-101500.jpg", camera="garden", auth=True, extra=None):
+        h = {"Content-Type": ctype, "X-Pixelbrat-Camera": camera, "X-File-Name": name}
+        h.update(self.auth if auth else {})
+        h.update(extra or {})
+        req = urllib.request.Request(self.url, data=data, method="POST", headers=h)
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read() or b"{}")
+
+    def test_saved_under_the_camera_never_over_another_file(self):
+        jpeg = b"\xff\xd8" + os.urandom(5000) + b"\xff\xd9"
+        status, j = self.post(jpeg)
+        self.assertEqual(status, 201, j)
+        self.assertEqual(j["path"], os.path.join("garden", "uploads", "20261216-101500.jpg"))
+        with open(os.path.join(self.tmp, j["path"]), "rb") as fh:
+            self.assertEqual(fh.read(), jpeg)
+        status, j = self.post(b"second")
+        self.assertEqual(j["path"], os.path.join("garden", "uploads", "20261216-101500-1.jpg"))
+        self.assertEqual(self.post(b"third")[1]["path"], os.path.join("garden", "uploads", "20261216-101500-2.jpg"))
+        self.assertEqual(sorted(os.listdir(os.path.join(self.tmp, "garden", "uploads"))),
+                         ["20261216-101500-1.jpg", "20261216-101500-2.jpg", "20261216-101500.jpg"])
+
+    def test_names_cannot_leave_the_folder(self):
+        for name, camera in (("../../evil.jpg", "garden"), ("x.jpg", "../.."), ("/etc/passwd", "/"), ("..\\a.jpg", "a")):
+            status, j = self.post(b"x", name=name, camera=camera)
+            self.assertEqual(status, 201, j)
+            full = os.path.realpath(os.path.join(self.tmp, j["path"]))
+            self.assertTrue(full.startswith(os.path.realpath(self.tmp) + os.sep), (name, camera, j["path"]))
+            self.assertEqual(j["path"].split(os.sep)[1], "uploads")
+        status, j = self.post(b"x", name="", ctype="video/x-msvideo")
+        self.assertTrue(j["path"].endswith(".avi") and "upload-" in j["path"], j)
+
+    def test_refused_without_the_password_or_as_a_form(self):
+        self.assertEqual(self.post(b"x", auth=False)[0], 401)
+        for t in ("text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x", ""):
+            self.assertEqual(self.post(b"x", ctype=t)[0], 415, t)
+        self.assertEqual(self.post(b"x", extra={"Origin": "http://evil.example"})[0], 403)
+        self.assertEqual(request(self.url, headers=self.auth)[0], 405)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "garden")))
+
+
 class Bluetooth(unittest.TestCase):
     def test_without_bleak_it_says_how_to_install(self):
         import builtins

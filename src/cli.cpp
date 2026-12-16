@@ -27,6 +27,7 @@
 #include "core/stats.h"
 #include "jobs.h"
 #include "net.h"
+#include "post.h"
 #include "settings.h"
 #include "storage.h"
 #include "stream.h"
@@ -720,6 +721,18 @@ static void cmdFs(XelpArduino& c, int argc, const char** argv) {
   }
 }
 
+// snap [<name | path> [inc]]: a photo to the SD card, by time or under a name.
+static void cmdSnap(XelpArduino& c, int argc, const char** argv) {
+  bool numbered = argc >= 3 && is(argv[2], "inc");
+  if (argc > 3 || (argc == 3 && !numbered)) { usage(c, "snap"); return; }
+  String err, path;
+  FrameRef f = cameraCaptureStill(err);
+  if (!f) { c.printf("no photo: %s\n", err.c_str()); return; }
+  bool ok = argc >= 2 ? photoSaveAs(f, argv[1], numbered, path, err) : photoSave(f, PB_DIR_PHOTOS, path, err);
+  if (ok) c.printf("saved %s (%ux%u, %s)\n", path.c_str(), f.width(), f.height(), bytesText(f.len()).c_str());
+  else c.printf("not saved: %s\n", err.c_str());
+}
+
 // ---------------- wifi, ble, name, config, time, auth, board ----------------
 
 static void cmdWifi(XelpArduino& c, int argc, const char** argv) {
@@ -852,6 +865,21 @@ static void cmdPeers(XelpArduino& c, int argc, const char** argv) {
   netPeersPrint(c);
 }
 
+// post [<url> [path]]: a new photo or a file to a web address, in the background (src/post.cpp).
+static void cmdPost(XelpArduino& c, int argc, const char** argv) {
+  if (argc < 2) {
+    String l = postLast();
+    if (postBusy()) c.println("a post is running");
+    else c.println(l.length() ? l.c_str() : "nothing posted since boot");
+    return;
+  }
+  if (argc > 3) { usage(c, "post"); return; }
+  if (locked(c)) return;
+  String err;
+  if (!postStart(argv[1], argc >= 3 ? argv[2] : "", err)) { c.printf("not posted: %s\n", err.c_str()); return; }
+  c.printf("posting %s; the result goes to the log (post shows it)\n", argc >= 3 ? argv[2] : "a new photo");
+}
+
 static void cmdTime(XelpArduino& c, int argc, const char** argv) {
   if (argc >= 3 && is(argv[1], "set")) {
     uint32_t s;
@@ -935,6 +963,7 @@ static XelpArduino::Cmd kCommands[] = {
     CMD(cmdStats, "stats"),
     CMD(cmdReboot, "reboot"),
     CMD(cmdCam, "cam"),
+    CMD(cmdSnap, "snap"),
     CMD(cmdStream, "stream"),
     CMD(cmdRecord, "record"),
     CMD(cmdTimelapse, "timelapse"),
@@ -946,6 +975,7 @@ static XelpArduino::Cmd kCommands[] = {
     CMD(cmdConfig, "config"),
     CMD(cmdTime, "time"),
     CMD(cmdPeers, "peers"),
+    CMD(cmdPost, "post"),
     CMD(cmdAuth, "auth"),
     CMD(cmdBoard, "board"),
     XELP_FUNC_ENTRY_LAST,

@@ -25,6 +25,14 @@ bool pathJoin(const char* dir, const char* name, char* out, size_t n);
 const char* pathBase(const char* path);
 const char* pathExt(const char* path);
 
+// Where `snap <name>` saves a photo: a name without '/' goes in `dir`, a path stays where it says.
+// ".jpg" is added when the name has no extension; any extension other than jpg or jpeg is refused
+// (the file is a JPEG). The result is sanitized like pathSanitize().
+bool snapPath(const char* arg, const char* dir, char* out, size_t n);
+
+// `path` with "-<i>" before its extension: ("/photos/door.jpg", 2) gives "/photos/door-2.jpg".
+bool pathNumbered(const char* path, unsigned i, char* out, size_t n);
+
 // MIME type for a file name (jpg, avi, json, txt, csv, html ...); octet-stream otherwise.
 const char* mimeFor(const char* path);
 

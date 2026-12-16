@@ -123,3 +123,14 @@ test('vendored code is exactly what was checked (VENDOR_SHA256SUMS.txt; make ven
     assert.ok(longest < 2000 || /\/(bitwrench|quikdown)\.umd\.min\.js$/.test(f), f + ' looks minified');
   }
 });
+
+test('post: needs a trusted console, and logs the address without its password or query', () => {
+  const cli = read('src/cli.cpp'), post = read('src/post.cpp');
+  const body = cli.slice(cli.indexOf('static void cmdPost('), cli.indexOf('\n}\n', cli.indexOf('static void cmdPost(')));
+  assert.ok(body.indexOf('locked(c)') > 0 && body.indexOf('locked(c)') < body.indexOf('postStart('), 'post checks trust before it starts');
+  // Every log and result line is built from `where` (urlForLog), never from the address itself.
+  assert.ok(post.includes('urlForLog(jobUrl, where'));
+  for (const m of post.matchAll(/finish\(([^;]*)\);/g)) assert.ok(!m[1].includes('jobUrl'), 'a result line uses the raw address: ' + m[1]);
+  assert.ok(!/deviceLog\([^;]*jobUrl/.test(post));
+  assert.ok(read('docs/api.html').includes('<li><code>post &lt;url&gt;</code>'), 'the API guide lists post as locked');
+});

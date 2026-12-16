@@ -67,6 +67,16 @@ const HelpEntry HELP[] = {
      ""},
     {"cam reset", "restore the default camera settings", "cam reset", "", ""},
 
+    {"snap", "take a photo and save it to the SD card, by time or under a name",
+     "snap\nsnap <name | path>\nsnap <name | path> inc",
+     "snap alone saves /photos/<date>-<time>.jpg (UTC; before the clock is set, boot<n>-<seconds>),\n"
+     "adding -2, -3 ... when two photos share a second. With a name the photo goes to that file:\n"
+     "a bare name goes in /photos, a path (with /) where it says, and .jpg is added when there is no\n"
+     "extension. A file of that name is replaced. With inc it is kept and the photo is saved as\n"
+     "<name>-1.jpg, <name>-2.jpg ... (the first number free). Folders are made as needed. Photos use\n"
+     "the photo resolution (cam resolution photo).",
+     "snap\nsnap door\nsnap /garden/east.jpg\nsnap door inc"},
+
     {"stream", "the MJPEG stream on port 81: start, stop, status, stats", "stream start | stop | status | stats",
      "`stream stop` disconnects viewers and refuses new ones until `stream start`. Open the stream at\n"
      "http://<camera>:81/stream (GET /stream on port 80 redirects there).",
@@ -144,6 +154,15 @@ const HelpEntry HELP[] = {
      "Lists the cameras found by mDNS (_pixelbrat._tcp), not this one. Looks again when the last look\n"
      "is older than 30 s; the answer then comes on the next call. Empty when not on a WiFi network.",
      ""},
+    {"post", "send a new photo, or a file from the SD card, to a web address (HTTP POST)",
+     "post\npost <http://address> [path]",
+     "Sends one HTTP POST whose body is the photo or file, with headers saying where it came from\n"
+     "(X-Pixelbrat-Camera, X-Pixelbrat-Id, X-File-Name, X-File-Path, X-Epoch-Ms; see the API guide).\n"
+     "Without a path it takes a new photo at the photo resolution. Plain http:// only; a user name and\n"
+     "password in the address (http://user:pass@host/...) go as HTTP Basic auth. The hub takes uploads\n"
+     "at /hub/upload. It runs in the background, one at a time: the result goes to the log, and post\n"
+     "alone shows the last one. Over Bluetooth and the web console this needs trust (see help auth).",
+     "post http://192.168.1.20:8090/hub/upload\npost http://pixelbrat:secret@hub.local:8090/hub/upload /videos/clip.avi"},
     {"auth", "web password: status, set, off", "auth status\nauth set <password>\nauth off",
      "With a password set, the web app, the API and the stream ask for it (HTTP Basic, user name ignored).\n"
      "Commands that change WiFi, the name, the password or the board, or reboot, need trust: the USB console,\n"

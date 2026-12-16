@@ -104,6 +104,7 @@ vendored `docs/vendor/bitwrench.umd.min.js`. Nothing comes from another site.
 | `POST /hub/api/timelapse` `{"action": "start", "interval_s", "count", "duration_s", "align", "delay_s"}` | as the `timelapse` command; `"stop"`, `"status"` too |
 | `POST /hub/api/match` `{"from": "garden", "cameras": [...]}` | as the `match` command |
 | `POST /hub/api/pull`, `POST /hub/api/discover` | start in the background; the result appears under `jobs` in `/hub/api/cameras` |
+| `POST /hub/upload` | a file from a camera's `post` command (raw body, its own `Content-Type`), saved as `<files>/<camera>/uploads/<X-File-Name>`, numbered `-1`, `-2` … rather than replacing a file. The camera's folder is the one `pull` uses when the hub knows it, else its `X-Pixelbrat-Camera`. Up to 1 GB. Cameras reach the hub only when it listens on the network (`--listen 0.0.0.0`, with a hub password): `post http://pixelbrat:<hub password>@<computer>:8090/hub/upload` |
 | `GET /cam/<key>/stream` | that camera's MJPEG stream, through the hub (for a tab, VLC or `ffplay`) |
 | `GET /cam/<key>/frame.jpg?after=N` | the next frame newer than `N` (the `X-Hub-Seq` header of the last one); what the page uses |
 | `/cam/<key>/api/...`, `/cam/<key>/capture`, `/cam/<key>/files/...` | the camera's own API, proxied: GET, POST and DELETE; events (`api/events`) and downloads are passed through as they come |
@@ -128,7 +129,8 @@ hub's page can see and control every camera.** It is built around that:
   line or error message carries a camera or hub password (the page and `/hub/api/cameras` say only whether the
   hub has one).
 - **Other web sites cannot drive it.** Like the camera, it refuses a POST or DELETE whose `Origin` is not the
-  hub's own address, a POST that is not JSON (a plain cross-site form cannot send JSON), and any request a
+  hub's own address, a POST that is not JSON (a plain cross-site form cannot send JSON; `/hub/upload` instead
+  refuses the types a form can send), and any request a
   browser marks `Sec-Fetch-Site: cross-site`.
 - **DNS rebinding is refused**: the `Host` header must be an IP address, `localhost`, a `.local` name, this
   computer's own name, or one you allow with `--allow-host` / `"allow_hosts"`.

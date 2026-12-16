@@ -4,6 +4,40 @@ All notable changes to Pixelbrat are listed here. Versions match git tags and
 [GitHub releases](https://github.com/deftio/pixelbrat/releases); the camera reports its version in `info`,
 `GET /api/info` and the web app.
 
+## v0.1.5 (unreleased)
+
+Photos under a name, and files sent out from the camera.
+
+### Firmware
+- **`snap`**: take a photo and save it to the SD card. Alone, by time (`/photos/20261216-101500.jpg`, or
+  `boot<n>-<seconds>` before the clock is set). With a name, to that file, replacing one of that name: a bare
+  name goes in `/photos`, a path where it says, `.jpg` added when missing (`snap door`, `snap /garden/east`).
+  With `inc`, an existing file is kept and the photo becomes `door-1.jpg`, `door-2.jpg` … Refuses other
+  extensions, folders, and a file a recording or timelapse is writing.
+- **`post <http://address> [path]`**: send a new photo, or a file from the card, to a web address with one HTTP
+  POST (the file as the body; `X-Pixelbrat-Camera`, `X-Pixelbrat-Id`, `X-File-Name`, `X-File-Path`,
+  `X-Epoch-Ms` say where it came from; `user:pass@` in the address goes as Basic auth). It runs in a task of its
+  own, one at a time, with the result in the log; `post` alone shows the last one. Plain HTTP only. It needs a
+  trusted console, like `wifi`, because it sends data to any address. Log lines never show the address's
+  password or query.
+
+### Hub
+- `POST /hub/upload` takes what `post` sends and saves it as `<files>/<camera>/uploads/<name>`, numbered
+  rather than replacing a file. It refuses the content types a cross-site form can send.
+
+### Web app and website
+- API guide: **Sending files out**, with the headers and a ten-line receiver. The console's trust list names
+  `post`. The simulator's console knows `snap` and `post`, and its photo size estimate is now near the real
+  one (it was four times too large).
+
+### Tests
+- Native: snapshot names (`snapPath`, `pathNumbered`) and post addresses (`postUrlCheck`, `urlForLog`).
+  Python: uploads to the hub (saved, numbered, kept inside its folder, refused without the password or as a
+  form).
+
+### Credits
+Written with Claude (Anthropic), working in Claude Code. Reviewed and released by the maintainer.
+
 ## v0.1.4 (unreleased)
 
 Several cameras together: in step, side by side, and from one hub.

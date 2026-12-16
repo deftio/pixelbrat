@@ -15,6 +15,7 @@
 #include "core/link.h"
 #include "core/motion.h"
 #include "core/paths.h"
+#include "core/url.h"
 #include "core/resolutions.h"
 #include "core/routes.h"
 #include "core/stats.h"
@@ -165,6 +166,72 @@ static void test_path_helpers() {
   stampName(out, sizeof out, 0, 3, 77);
   TEST_ASSERT_EQUAL_STRING("boot0003-000077", out);
   TEST_ASSERT_FALSE(clockValid(1000));
+}
+
+static void check_snap(const char* arg, const char* want) {
+  char out[PATH_MAX_LEN + 1];
+  bool ok = snapPath(arg, "/photos", out, sizeof out);
+  if (!want) {
+    TEST_ASSERT_FALSE_MESSAGE(ok, arg);
+  } else {
+    TEST_ASSERT_TRUE_MESSAGE(ok, arg);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(want, out, arg);
+  }
+}
+
+static void test_snap_names() {
+  check_snap("door", "/photos/door.jpg");
+  check_snap("door.jpg", "/photos/door.jpg");
+  check_snap("Door.JPEG", "/photos/Door.JPEG");
+  check_snap("/garden/east", "/garden/east.jpg");
+  check_snap("garden/east.jpg", "/garden/east.jpg");
+  check_snap("/latest.jpg", "/latest.jpg");
+  check_snap("door.png", nullptr);       // a JPEG is a .jpg
+  check_snap("notes.txt", nullptr);
+  check_snap("/garden/", nullptr);       // a folder
+  check_snap("../x", nullptr);
+  check_snap("a:b", nullptr);
+  check_snap("", nullptr);
+  char out[PATH_MAX_LEN + 1];
+  TEST_ASSERT_TRUE(pathNumbered("/photos/door.jpg", 1, out, sizeof out));
+  TEST_ASSERT_EQUAL_STRING("/photos/door-1.jpg", out);
+  TEST_ASSERT_TRUE(pathNumbered("/photos/door.jpg", 12, out, sizeof out));
+  TEST_ASSERT_EQUAL_STRING("/photos/door-12.jpg", out);
+  TEST_ASSERT_TRUE(pathNumbered("/a.b/door", 3, out, sizeof out));   // a dot in a folder is not an extension
+  TEST_ASSERT_EQUAL_STRING("/a.b/door-3", out);
+}
+
+static void check_url(const char* url, bool want) {
+  const char* err = "";
+  TEST_ASSERT_EQUAL_MESSAGE(want, postUrlCheck(url, err), url);
+  if (!want) TEST_ASSERT_TRUE_MESSAGE(*err, url);
+}
+
+static void test_post_urls() {
+  check_url("http://192.168.1.20:8090/hub/upload", true);
+  check_url("http://hub.local/hub/upload?key=abc", true);
+  check_url("http://pixelbrat:secret@192.168.1.20:8090/hub/upload", true);
+  check_url("HTTP://example.com", true);
+  check_url("https://example.com/upload", false);
+  check_url("ftp://example.com", false);
+  check_url("192.168.1.20/upload", false);
+  check_url("http://", false);
+  check_url("http:///x", false);
+  check_url("http://host:/x", false);
+  check_url("http://host:0/x", false);
+  check_url("http://host:70000/x", false);
+  check_url("http://host:8a/x", false);
+  check_url("http://ho st/x", false);
+  check_url("http://user:pw@/x", false);
+  std::string longUrl = "http://h/" + std::string(260, 'x');
+  check_url(longUrl.c_str(), false);
+  char out[96];
+  urlForLog("http://pixelbrat:secret@192.168.1.20:8090/hub/upload?key=abc", out, sizeof out);
+  TEST_ASSERT_EQUAL_STRING("http://192.168.1.20:8090/hub/upload?...", out);
+  urlForLog("http://hub.local/up", out, sizeof out);
+  TEST_ASSERT_EQUAL_STRING("http://hub.local/up", out);
+  urlForLog("http://a@b@host/x#frag", out, sizeof out);
+  TEST_ASSERT_EQUAL_STRING("http://host/x?...", out);
 }
 
 // ---------------- stats ----------------
@@ -664,6 +731,8 @@ int main(int, char**) {
   RUN_TEST(test_timelapse_aligned_and_scheduled_start);
   RUN_TEST(test_timelapse_clamps_interval);
   RUN_TEST(test_help_entries_complete_and_findable);
+  RUN_TEST(test_snap_names);
+  RUN_TEST(test_post_urls);
   RUN_TEST(test_controls_parse_and_ranges);
   RUN_TEST(test_routes_unique_and_cover_the_spec);
   RUN_TEST(test_board_profiles_have_no_pin_clashes);

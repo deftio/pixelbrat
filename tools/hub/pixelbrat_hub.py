@@ -939,6 +939,36 @@ def host_allowed(host_header, allowed_extra=()):
     return h in own or h.endswith(".local") or h in {a.lower() for a in allowed_extra}
 
 
+UPLOAD_PATH = "/hub/upload"
+UPLOAD_MAX = 1 << 30   # a camera's AVI files roll over at 1 GB
+UPLOAD_LOCK = threading.Lock()
+SIMPLE_TYPES = ("", "text/plain", "application/x-www-form-urlencoded", "multipart/form-data")
+UPLOAD_EXT = {"image/jpeg": ".jpg", "video/x-msvideo": ".avi", "application/json": ".json", "text/csv": ".csv",
+              "image/png": ".png", "image/bmp": ".bmp"}
+
+
+def upload_target(files_dir, folder, name, ctype):
+    """(relative, absolute) path for an upload: files_dir/<folder>/uploads/<a safe form of name>."""
+    base = os.path.basename((name or "").replace("\\", "/"))
+    safe = slug(base) if base else ""
+    if not safe or safe == "camera":
+        ctype = (ctype or "").split(";")[0].strip().lower()
+        safe = time.strftime("upload-%Y%m%d-%H%M%S") + UPLOAD_EXT.get(ctype, ".bin")
+    rel = os.path.join(slug(folder), "uploads", safe)
+    return rel, os.path.join(files_dir, rel)
+
+
+def free_name(path):
+    """path, or path with -1, -2 ... before its extension when a file of that name exists."""
+    if not os.path.exists(path):
+        return path
+    stem, ext = os.path.splitext(path)
+    i = 1
+    while os.path.exists("%s-%d%s" % (stem, i, ext)):
+        i += 1
+    return "%s-%d%s" % (stem, i, ext)
+
+
 class HubServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
@@ -1013,7 +1043,13 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             if origin and origin != "http://" + (self.headers.get("Host") or ""):
                 self.send_error_json(403, "cross-origin request refused")
                 return False
-            if self.command == "POST" and not (self.headers.get("Content-Type") or "").startswith("application/json"):
+            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if self.path.split("?")[0] == UPLOAD_PATH:
+                # A camera's `post`: any type a plain cross-site form cannot send (those need no preflight).
+                if ctype in SIMPLE_TYPES:
+                    self.send_error_json(415, "send the file with its own type (image/jpeg, video/x-msvideo, ...)")
+                    return False
+            elif self.command == "POST" and ctype != "application/json":
                 self.send_error_json(415, "send JSON (Content-Type: application/json)")
                 return False
         return True
@@ -1050,6 +1086,10 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
                 if not cam:
                     return self.send_error_json(404, "no camera %r" % key)
                 return self.camera_route(cam, rest, url.query)
+            if p == UPLOAD_PATH:
+                if self.command != "POST":
+                    return self.send_error_json(405, "use POST")
+                return self.upload()
             if p.startswith("/hub/api/"):
                 return self.hub_api(p[9:], url.query)
             if self.command in ("GET", "HEAD"):
@@ -1072,6 +1112,47 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
                 self.send_error_json(500, str(e))
             except OSError:
                 self.close_connection = True
+
+    # ---- uploads from cameras (the camera's `post` command) ----
+
+    def upload(self):
+        """Saves the body as files_dir/<camera>/uploads/<name>, never over another file."""
+        try:
+            n = int(self.headers.get("Content-Length") or -1)
+        except ValueError:
+            n = -1
+        if n < 0:
+            return self.send_error_json(411, "send a Content-Length")
+        if n > UPLOAD_MAX:
+            self.close_connection = True
+            return self.send_error_json(413, "larger than %d bytes" % UPLOAD_MAX)
+        hub = self.server.hub
+        client = self.client_address[0]
+        known = [c for c in hub.all() if c.addr == client]   # the folder pull uses, for a camera we know
+        folder = slug(known[0].key if known else self.headers.get("X-Pixelbrat-Camera") or client)
+        rel, path = upload_target(hub.files_dir, folder, self.headers.get("X-File-Name"),
+                                  self.headers.get("Content-Type"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        part = path + ".part"
+        left = n
+        try:
+            with open(part, "wb") as fh:
+                while left > 0:
+                    chunk = self.rfile.read(min(65536, left))
+                    if not chunk:
+                        raise ConnectionError("the upload stopped after %d of %d bytes" % (n - left, n))
+                    fh.write(chunk)
+                    left -= len(chunk)
+            with UPLOAD_LOCK:
+                path = free_name(path)
+                os.replace(part, path)
+        except Exception:
+            if os.path.exists(part):
+                os.remove(part)
+            raise
+        rel = os.path.relpath(path, hub.files_dir)
+        log("upload: %s from %s (%s), %d bytes" % (rel, folder, client, n))
+        return self.send_json(201, {"ok": True, "path": rel, "bytes": n})
 
     # ---- the hub's own API ----
 
