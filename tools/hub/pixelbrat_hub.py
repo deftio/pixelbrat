@@ -205,17 +205,20 @@ def mdns_browse(timeout=2.0, service=SERVICE):
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
         s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
-        s.bind(("", 0))   # a query from a port other than 5353: responders answer us directly
+        # Not bound by hand: the first sendto() gives it a free port. A query from a port other than 5353 is
+        # answered straight to that port (RFC 6762, 6.7), so this socket alone is enough to find cameras.
         socks.append(s)
     except OSError as e:
         debug("mdns: no socket:", e)
         return []
-    try:   # and, if the system lets us share it, listen on 5353 for multicast answers too
+    try:   # and, if the system lets us share it, listen on 5353 for multicast answers too. Bound to the group
+        # address, not to every interface, so only mDNS multicast reaches it. Windows refuses that bind; the
+        # unicast answers above still arrive there.
         m = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
         m.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         if hasattr(socket, "SO_REUSEPORT"):
             m.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
-        m.bind(("", MDNS_PORT))
+        m.bind((MDNS_GROUP, MDNS_PORT))
         m.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton(MDNS_GROUP) + socket.inet_aton("0.0.0.0"))
         socks.append(m)
     except OSError:
@@ -954,8 +957,16 @@ def upload_target(files_dir, folder, name, ctype):
     if not safe or safe == "camera":
         ctype = (ctype or "").split(";")[0].strip().lower()
         safe = time.strftime("upload-%Y%m%d-%H%M%S") + UPLOAD_EXT.get(ctype, ".bin")
-    rel = os.path.join(slug(folder), "uploads", safe)
-    return rel, os.path.join(files_dir, rel)
+    root = os.path.realpath(files_dir)
+    path = os.path.realpath(os.path.join(root, slug(folder), "uploads", safe))
+    if not path.startswith(root + os.sep):   # slug() already keeps both parts to one plain name; checked anyway
+        raise ValueError("upload path outside the files folder")
+    return os.path.relpath(path, root), path
+
+
+def header_value(v):
+    """A header value with line breaks taken out: a value from a camera never adds a header of its own."""
+    return re.sub(r"[\r\n]+", " ", str(v))
 
 
 def free_name(path):
@@ -986,6 +997,10 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
 
     def version_string(self):
         return self.server_version
+
+    def send_header(self, keyword, value):
+        """Every header goes out on one line, whatever a camera sent (header_value())."""
+        super().send_header(header_value(keyword), header_value(value))
 
     def log_message(self, fmt, *args):   # never logs query strings (no secrets are in our URLs, but be safe)
         debug("%s %s" % (self.address_string(), (fmt % args).split("?")[0]))
@@ -1150,7 +1165,7 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             if os.path.exists(part):
                 os.remove(part)
             raise
-        rel = os.path.relpath(path, hub.files_dir)
+        rel = os.path.relpath(path, os.path.realpath(hub.files_dir))
         log("upload: %s from %s (%s), %d bytes" % (rel, folder, client, n))
         return self.send_json(201, {"ok": True, "path": rel, "bytes": n})
 
@@ -1250,7 +1265,7 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
                     continue
                 head = "--pixelbratframe\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n" % len(jpeg)
                 for k, v in hdr.items():
-                    head += "%s: %s\r\n" % (k.title(), v)
+                    head += "%s: %s\r\n" % (header_value(k.title()), header_value(v))
                 self.wfile.write(head.encode() + b"\r\n" + jpeg + b"\r\n")
                 self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError, OSError):
@@ -1286,12 +1301,12 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             for h in PASS_HEADERS:
                 v = up.getheader(h)
                 if v:
-                    self.send_header(h, v)
+                    self.send_header(h, header_value(v))
             if up.status == 401:
                 self.send_header("X-Hub-Note", "the hub has no (or a wrong) password for this camera")
             length = up.getheader("Content-Length")
-            if length is not None and not streaming:
-                self.send_header("Content-Length", length)
+            if length is not None and length.strip().isdigit() and not streaming:
+                self.send_header("Content-Length", length.strip())
             else:
                 self.send_header("Connection", "close")
                 self.close_connection = True

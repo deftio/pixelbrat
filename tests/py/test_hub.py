@@ -557,6 +557,60 @@ class Upload(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "garden")))
 
 
+class CameraHeaders(unittest.TestCase):
+    """A header a camera (or something pretending to be one) folds over two lines never becomes a header of the hub's."""
+
+    RAW = (b"HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\n Set-Cookie: hub=stolen\r\n"
+           b"X-Frame-Seq: 7\r\n X-Injected: 1\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+
+    def setUp(self):
+        cam = socket.socket()
+        cam.bind(("127.0.0.1", 0))
+        cam.listen(4)
+        self.addCleanup(cam.close)
+
+        def serve():
+            while True:
+                try:
+                    c, _ = cam.accept()
+                except OSError:
+                    return
+                c.recv(65536)
+                c.sendall(self.RAW)
+                c.close()
+        threading.Thread(target=serve, daemon=True).start()
+        hub = hubmod.Hub(mdns=False, peers=False, files_dir=tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, hub.files_dir, True)
+        self.key = hub.add("odd", "127.0.0.1:%d" % cam.getsockname()[1], None, "config").key
+        srv = hubmod.make_server(hub, "127.0.0.1", 0)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        self.base = "http://127.0.0.1:%d" % srv.server_address[1]
+
+    def test_folded_header_stays_one_line(self):
+        status, h, body = request(self.base + "/cam/%s/capture" % self.key)
+        self.assertEqual((status, body), (200, b"ok"))
+        self.assertIsNone(h.get("Set-Cookie"))
+        self.assertIsNone(h.get("X-Injected"))
+        self.assertIn("Set-Cookie", h.get("Content-Type"))   # kept, as text inside the one header
+
+    def test_header_value(self):
+        self.assertEqual(hubmod.header_value("a\r\nX: 1\n\rb"), "a X: 1 b")
+        self.assertEqual(hubmod.header_value(12), "12")
+
+
+class UploadTarget(unittest.TestCase):
+    def test_always_inside_the_files_folder(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        root = os.path.realpath(tmp)
+        for folder, name in (("..", "../x.jpg"), ("/", "/etc/passwd"), (".", "."), ("a/../..", "..\\..\\b")):
+            rel, path = hubmod.upload_target(tmp, folder, name, "image/jpeg")
+            self.assertTrue(path.startswith(root + os.sep), (folder, name, path))
+            self.assertEqual(os.path.join(root, rel), path)
+
+
 class Bluetooth(unittest.TestCase):
     def test_without_bleak_it_says_how_to_install(self):
         import builtins

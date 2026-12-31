@@ -4,7 +4,26 @@ All notable changes to Pixelbrat are listed here. Versions match git tags and
 [GitHub releases](https://github.com/deftio/pixelbrat/releases); the camera reports its version in `info`,
 `GET /api/info` and the web app.
 
-## v0.1.6 (unreleased)
+## v0.1.7 (unreleased)
+
+Fixes for GitHub's code scanning (CodeQL) findings in the hub. The firmware is unchanged apart from its version;
+the Flash page keeps the 0.1.6 images.
+
+### Hub (`tools/hub/pixelbrat_hub.py`)
+- **Headers from a camera stay on one line.** Every header the hub writes (proxied replies, the stream relay,
+  `/frame`) has line breaks taken out first. A folded header from `http.client` was already re-folded on the
+  way out, but the stream relay passed a lone CR inside a frame header through to the browser.
+- **Uploads are checked to land inside the files folder** after resolving the path, on top of the name cleaning
+  already there, and the path in the reply is worked out from the resolved folder.
+- **mDNS no longer binds to every interface:** the query socket gets its port from the first send, and the
+  listener on 5353 is bound to the mDNS group address. Windows refuses that bind; discovery there uses the
+  unicast answers, as it already could.
+- A `Content-Length` from a camera is passed on only when it is a number.
+
+### Credits
+Written with Claude (Anthropic), working in Claude Code. Reviewed and released by the maintainer.
+
+## v0.1.6
 
 Flash from the website, and a second board run.
 

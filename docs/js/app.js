@@ -17,7 +17,7 @@
 (function (root) {
   'use strict';
   var F = root.PixelbratFilters;
-  var VERSION = '0.1.6';
+  var VERSION = '0.1.7';
 
   // =====================================================================================
   // Transport: the real camera, or the simulation
