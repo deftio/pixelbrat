@@ -98,7 +98,9 @@ async function flash() {
   try {
     bw.patch('fl-stop', { hidden: false });
     transport = new Transport(port, false);
-    const loader = new ESPLoader({ transport, baudrate: 921600, terminal, debugLogging: false });
+    // 460800: CH340 USB-serial chips (the COM port of Freenove-type boards) drop out at 921600;
+    // boards with the S3's own USB ignore the rate.
+    const loader = new ESPLoader({ transport, baudrate: 460800, terminal, debugLogging: false });
     say('Connecting to the board…');
     const chip = await loader.main();
     if (!/ESP32-S3/.test(chip)) throw new Error('this is an ' + chip + ', and Pixelbrat runs on the ESP32-S3');
@@ -123,24 +125,44 @@ async function flash() {
   }
 }
 
-// Images published with the site (docs/firmware/manifest.json), when there are any:
-// { "version": "x.y.z", "images": [{ "board": "xiao-esp32s3-sense", "label": "...", "file": "pixelbrat-...-full.bin" }] }
+// Images published with the site (docs/firmware/manifest.json, written by tools/site_images.py), for
+// the boards Pixelbrat has been run on: { "version", "images": [{ board, label, tested, file, size, sha256 }] }.
+// Picking one downloads it, checks its SHA-256 against the manifest, and makes it the image to flash.
+let manifest = null;
+async function pickPublished(board) {
+  const im = manifest && manifest.images.find((x) => x.board === board);
+  if (!im) { image = null; bw.patch('fl-info', ''); return render(); }
+  say('Downloading ' + im.file + '…');
+  bw.patch('fl-pick', { disabled: true });
+  try {
+    const res = await fetch('firmware/' + im.file, { cache: 'no-cache' });
+    if (!res.ok) return say('Could not download ' + im.file + ' (' + res.status + ').');
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (await sha256(bytes) !== im.sha256) { image = null; render(); return say(im.file + ' did not download whole (its SHA-256 does not match): try again.'); }
+    await useImage(bytes, im.file);
+    bw.patch('fl-info', bw.el('fl-info').textContent + '\nRun on: ' + im.tested + '. SHA-256 matches the site\'s list.');
+    say('');
+  } catch (e) {
+    say('Could not download ' + im.file + ': ' + (e && e.message ? e.message : e));
+  } finally {
+    bw.patch('fl-pick', { disabled: false });
+  }
+}
+
 async function published() {
   try {
     const r = await fetch('firmware/manifest.json', { cache: 'no-cache' });
     if (!r.ok) return;
     const m = await r.json();
     if (!m.images || !m.images.length) return;
+    manifest = m;
     bw.mount('#fl-published', [
-      { t: 'p', c: 'This site\'s build of Pixelbrat v' + m.version + ', for your board:' },
-      { t: 'div', a: { class: 'fl_pub' }, c: m.images.map((im) => ({ t: 'button', a: { type: 'button', class: 'ps_btn ps_btn_dark', onclick: async () => {
-        say('Downloading ' + im.file + '…');
-        const res = await fetch('firmware/' + im.file);
-        if (!res.ok) return say('Could not download ' + im.file + ' (' + res.status + ').');
-        await useImage(new Uint8Array(await res.arrayBuffer()), im.file);
-        say('');
-      } }, c: (im.label || im.board) + ' · v' + m.version })) },
-      { t: 'p', a: { class: 'ps_small ps_muted' }, c: 'Or a file of your own:' }]);
+      { t: 'label', a: { class: 'ps_field', for: 'fl-pick' }, c: [
+        { t: 'span', c: 'Your board (Pixelbrat v' + m.version + ', built by this site, for the boards it has been run on):' },
+        { t: 'select', a: { id: 'fl-pick', class: 'ps_input', onchange: (e) => pickPublished(e.target.value) }, c: [
+          { t: 'option', a: { value: '' }, c: 'Choose a board…' }].concat(m.images.map((im) => (
+          { t: 'option', a: { value: im.board }, c: im.label }))) }] },
+      { t: 'p', a: { class: 'ps_small ps_muted' }, c: 'Another board, or a build of your own: choose a file instead.' }]);
   } catch (e) { /* no published images: the file picker is enough */ }
 }
 
@@ -150,6 +172,7 @@ function start() {
   bw.mount('#fl-file-ui', { t: 'input', a: { id: 'fl-file', type: 'file', accept: '.bin,application/octet-stream', class: 'ps_input',
     onchange: async (e) => {
       const f = e.target.files && e.target.files[0];
+      if (f && bw.el('fl-pick')) bw.el('fl-pick').value = '';   // a file replaces the board's image
       if (f) await useImage(new Uint8Array(await f.arrayBuffer()), f.name);
     } } });
   bw.mount('#fl-keep-ui', { t: 'input', a: { id: 'fl-keep', type: 'checkbox', checked: true, onchange: render } });

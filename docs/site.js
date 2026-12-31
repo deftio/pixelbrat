@@ -219,6 +219,8 @@
     '.ps_connbar_text': { flex: '1 1 260px', minWidth: 0 },
     '.ps_connbar h2': { fontSize: '18px', margin: 0 },
     '.ps_facts': { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '8px 18px', marginTop: '12px', fontSize: '14px' },
+    // On a phone, short facts two to a row, so the connection bar stays short.
+    '@media (max-width: 560px)': { '.ps_facts': { gridTemplateColumns: '1fr 1fr', gap: '6px 8px' }, '.ps_fact_wide': { gridColumn: '1 / -1' } },
     '.ps_facts:empty': { display: 'none' },
     '.ps_fact': { display: 'flex', flexDirection: 'column', gap: '2px', padding: '8px 10px', borderRadius: '6px', background: 'var(--ps-surface-2)', overflowWrap: 'anywhere' },
     '.ps_fact_k': { fontSize: '11px', textTransform: 'uppercase', letterSpacing: '.06em', color: 'var(--ps-muted)', fontWeight: 600 },

@@ -4,7 +4,7 @@ ENVS = xiao-esp32s3-sense esp32s3-eye freenove-esp32s3-cam
 ENV ?= xiao-esp32s3-sense
 HOST ?= pixelbrat.local
 
-.PHONY: help test test-native test-js test-py test-data test-hw build flash monitor serve mock data version release-images size vendor-sums
+.PHONY: help test test-native test-js test-py test-data test-hw build flash monitor serve mock data version release-images site-images size vendor-sums
 
 help:
 	@echo "make test        host tests: C++ core (native), JavaScript, Python, generated data current"
@@ -17,6 +17,7 @@ help:
 	@echo "make data        after editing a table in src/core/: rewrite docs/js/device-data.js and docs/reference.html"
 	@echo "make version     write VERSION into the README, website, llms.txt (tools/version.py)"
 	@echo "make release-images  dist/: upgrade and full images for every board, licences, SHA-256 sums"
+	@echo "make site-images firmware for the Flash page (tested boards): docs/firmware/ and its manifest"
 	@echo "make size        where the firmware's bytes go, by feature (after make build)"
 	@echo "make vendor-sums after a deliberate vendored-code update: rewrite VENDOR_SHA256SUMS.txt"
 
@@ -25,6 +26,7 @@ test: test-data test-native test-js test-py
 test-data:
 	python3 tools/export_device_data.py --check
 	python3 tools/version.py --check
+	python3 tools/site_images.py --check
 
 test-native:
 	pio test -e native
@@ -77,6 +79,10 @@ release-images: build
 	python3 tools/notices.py dist/pixelbrat-v$(VERSION)-LICENSES.txt
 	cd dist && shasum -a 256 pixelbrat-v$(VERSION)-*.bin pixelbrat-v$(VERSION)-LICENSES.txt > pixelbrat-v$(VERSION)-SHA256SUMS.txt
 	@cat dist/pixelbrat-v$(VERSION)-SHA256SUMS.txt
+
+# The Flash page's images: full images for the boards Pixelbrat has run on (tools/site_images.py).
+site-images: build
+	python3 tools/site_images.py
 
 size:
 	python3 tools/size_report.py $(if $(ENV),--map .pio/build/$(ENV)/firmware.map)

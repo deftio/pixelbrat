@@ -4,6 +4,30 @@ All notable changes to Pixelbrat are listed here. Versions match git tags and
 [GitHub releases](https://github.com/deftio/pixelbrat/releases); the camera reports its version in `info`,
 `GET /api/info` and the web app.
 
+## v0.1.6 (unreleased)
+
+Flash from the website, and a second board run.
+
+### Website
+- **Flash page: choose your board and flash**, no file needed. The site carries full images for the boards
+  Pixelbrat has been run on (`docs/firmware/`, listed with their SHA-256 in `manifest.json`); the page checks
+  each download against that list. A file of your own still works. `make site-images` builds them
+  (`tools/site_images.py`, which lists the tested boards); `make test` checks the files match the manifest.
+- The page flashes at 460800 baud instead of 921600: the CH340 USB-serial chip on Freenove-type boards stopped
+  answering at 921600. Its advice for two-port boards now points at the COM/UART port, where the console is,
+  and at power-only cables.
+- **Connect page:** once connected over Bluetooth, **Take a photo** sits in the connection bar beside
+  Disconnect, so it is in view straight away; the page scrolls to the photo as it arrives. On a phone the
+  short facts sit two to a row, so the bar takes half the height.
+
+### Boards
+- **Run on an ESP32-S3 WROOM CAM clone of the Freenove board** (N16R8: 16 MB flash, 8 MB PSRAM; OV3660; CH340
+  on the COM port): the `freenove-esp32s3-cam` build boots, finds the sensor and streams. The README says how
+  to connect it.
+
+### Credits
+Written with Claude (Anthropic), working in Claude Code. Reviewed and released by the maintainer.
+
 ## v0.1.5 (unreleased)
 
 Photos under a name, and files sent out from the camera.

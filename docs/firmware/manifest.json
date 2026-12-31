@@ -1,4 +1,21 @@
 {
-  "version": "0.1.5",
-  "images": []
+  "version": "0.1.6",
+  "images": [
+    {
+      "board": "xiao-esp32s3-sense",
+      "label": "Seeed Studio XIAO ESP32S3 Sense",
+      "tested": "XIAO ESP32S3 Sense with an OV3660",
+      "file": "pixelbrat-v0.1.6-xiao-esp32s3-sense-full.bin",
+      "size": 1900672,
+      "sha256": "dcadef870ac1c1876672edf38c9ddbd93980d0f5118c067526172b115a248e64"
+    },
+    {
+      "board": "freenove-esp32s3-cam",
+      "label": "Freenove ESP32-S3 WROOM CAM and its clones",
+      "tested": "an ESP32-S3 WROOM CAM clone (N16R8, CH340 on the COM port) with an OV3660",
+      "file": "pixelbrat-v0.1.6-freenove-esp32s3-cam-full.bin",
+      "size": 1925264,
+      "sha256": "aca170d5a15c0a4d1ecbc65f99b3cb84ed643bd2f9aa088588fd5013041b10ea"
+    }
+  ]
 }

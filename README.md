@@ -4,7 +4,7 @@
 Flash it on a Seeed Studio XIAO ESP32S3 Sense, an ESP32-S3-EYE, a Freenove ESP32-S3 CAM or a similar board.
 Then watch, capture, record, timelapse and filter in any browser, or drive it from a script over HTTP, USB or Bluetooth.
 
-[![Version](https://img.shields.io/badge/version-0.1.5-0891b2.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.6-0891b2.svg)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-BSD--2--Clause-blue.svg)](LICENSE)
 [![CI](https://github.com/deftio/pixelbrat/actions/workflows/ci.yml/badge.svg)](https://github.com/deftio/pixelbrat/actions/workflows/ci.yml)
 [![Platform](https://img.shields.io/badge/ESP32--S3-PlatformIO-teal.svg)](platformio.ini)
@@ -67,10 +67,10 @@ Each build carries every board profile; the build only sets the default, and `bo
 |-------|-------|--------|---------|-------|
 | [Seeed Studio XIAO ESP32S3 Sense](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) | `xiao-esp32s3-sense` | OV2640 or OV3660 | SPI, on the camera board | The SD card's chip select is also the user LED, so the LED is used only when no card is mounted |
 | [Espressif ESP32-S3-EYE](https://github.com/espressif/esp-who/blob/master/docs/en/get-started/ESP32-S3-EYE_Getting_Started_Guide.md) | `esp32s3-eye` | OV2640 | SD_MMC, 1-bit | The LCD and the microphone are not used |
-| [Freenove ESP32-S3 WROOM CAM](https://github.com/Freenove/Freenove_ESP32_S3_WROOM_Board) and the many "ESP32-S3 CAM" boards with its pinout | `freenove-esp32s3-cam` | OV2640 or OV3660 | SD_MMC, 1-bit | LED on GPIO 2 |
+| [Freenove ESP32-S3 WROOM CAM](https://github.com/Freenove/Freenove_ESP32_S3_WROOM_Board) and the many "ESP32-S3 CAM" boards with its pinout | `freenove-esp32s3-cam` | OV2640 or OV3660 | SD_MMC, 1-bit | LED on GPIO 2. Two USB-C ports: Pixelbrat's console is on the one marked COM or UART (a CH340, "USB Serial"); flash there at 460800 baud or less. N8R8 and N16R8 modules both work (Pixelbrat uses 8 MB of the flash) |
 
 The pin maps come from the vendors' published schematics and Espressif's `camera_pins.h`; the [reference](https://deftio.github.io/pixelbrat/reference.html#boards) lists them.
-**So far this release has been run on the XIAO ESP32S3 Sense (with an OV3660); the other two build, but have not been run yet.** If you try one, please [send a board report](https://github.com/deftio/pixelbrat/issues/new?template=board_report.yml), whether it works or not.
+**So far this release has been run on the XIAO ESP32S3 Sense (with an OV3660) and on an ESP32-S3 WROOM CAM clone of the Freenove board (N16R8, OV3660); the ESP32-S3-EYE builds, but has not been run yet.** The [Flash page](https://deftio.github.io/pixelbrat/flash.html) installs the boards that have been run straight from the site. If you try one, please [send a board report](https://github.com/deftio/pixelbrat/issues/new?template=board_report.yml), whether it works or not.
 Another board is one entry in [`src/core/boards.cpp`](src/core/boards.cpp) and a build environment in [`platformio.ini`](platformio.ini); the tests check that its pins do not clash.
 
 The camera reports what it actually has: the sensor it found, the resolutions and controls that sensor supports, whether a card is present. Nothing is assumed from the board name. See `GET /api/capabilities` or `capabilities` at the console.
@@ -360,7 +360,7 @@ What the camera and the website do with your data: [PRIVACY.md](PRIVACY.md) (in 
 
 ## Version and licence
 
-**Version 0.1.5**. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+**Version 0.1.6**. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 Pixelbrat is © 2026 M. A. Chatterjee ([deftio](https://github.com/deftio)), released under the [BSD-2-Clause licence](LICENSE).
 It is built with other people's code, which keeps its own licence: bitwrench, quikdown and xelp (BSD-2-Clause), esp32-camera and the Arduino-ESP32 core (Apache-2.0 and LGPL), ESPAsyncWebServer and AsyncTCP (LGPL), and on the website's Flash page esptool-js (Apache-2.0) and pako (MIT).

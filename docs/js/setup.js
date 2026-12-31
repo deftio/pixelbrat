@@ -48,6 +48,9 @@
     bw.patch('su-unsupported', { hidden: ble });
     bw.mount('#su-conn-ui', [
       btn('su-connect', 'Connect over Bluetooth', connect, 'primary', { disabled: !ble }),
+      // The photo is what most people connect for: its button sits here, beside Disconnect, so it is in
+      // view right after connecting; the photo itself appears in the Photo card, scrolled into view.
+      btn('su-snap-top', 'Take a photo', snapHere, 'primary', { hidden: true }),
       btn('su-disconnect', 'Disconnect', disconnect, 'dark', { hidden: true })]);
     bw.mount('#su-photo-ui', [
       { t: 'div', a: { class: 'ps_actions' }, c: [btn('su-snap', 'Take a photo', snap, 'primary', { disabled: true }),
@@ -100,6 +103,7 @@
     bw.patch('su-connect', { hidden: on });
     bw.patch('su-disconnect', { hidden: !on });
     bw.patch('su-snap', { disabled: !on || busy() });
+    bw.patch('su-snap-top', { hidden: !on, disabled: busy() });
     bw.patch('su-dot', { class: 'ps_dot ' + (on ? 'ps_dot_on' : 'ps_dot_off') });
     bw.patch('su-head', on ? 'Connected over Bluetooth to ' + dev.name : 'Not connected');
     bw.patch('su-sub', on ? 'This page holds the Bluetooth link: it ends if you leave or close the page.'
@@ -118,7 +122,7 @@
     bw.patch('su-retry', s && s.ssid ? (s.ap_only ? 'Join "' + s.ssid + '" again' : 'Try "' + s.ssid + '" again') : 'Try saved WiFi again');
     bw.patch('su-aponly', { disabled: !on || !s || !!s.ap_only });
     bw.patch('su-aponly', s && s.ap_only ? 'On its own network only' : 'Use its own network only');
-    if (on) bw.mount('#su-facts', [fact('Bluetooth', bt), fact('Camera', cameraText(s)), fact('Frame rate', rateText(s)), fact('WiFi', wifi), fact('Camera app', app)]);
+    if (on) bw.mount('#su-facts', [fact('Bluetooth', bt), fact('Camera', cameraText(s)), fact('Frame rate', rateText(s)), fact('WiFi', wifi, true), fact('Camera app', app, true)]);
     else bw.clear('#su-facts');
     // Bluetooth slows WiFi; by default it turns itself off once WiFi is up and nothing is connected.
     if (!on || !s) return bw.clear('#su-bleopt');
@@ -168,7 +172,7 @@
     if (!confirm('Restart the camera? This page loses its Bluetooth link; the camera comes back on WiFi in a few seconds.')) return;
     try { await write('cmd', 'restart'); act('Restart the camera', 'reboot'); say('Restarting. Open the camera\'s app below once it is back on WiFi.'); } catch (e) { say('Write failed: ' + e.message); }
   }
-  function fact(k, v) { return { t: 'div', a: { class: 'ps_fact' }, c: [{ t: 'span', a: { class: 'ps_fact_k' }, c: k }, { t: 'span', c: v }] }; }
+  function fact(k, v, wide) { return { t: 'div', a: { class: 'ps_fact' + (wide ? ' ps_fact_wide' : '') }, c: [{ t: 'span', a: { class: 'ps_fact_k' }, c: k }, { t: 'span', c: v }] }; }
 
   async function connect() {
     try {
@@ -342,6 +346,16 @@
   }
   function photoData(e) { if (photos) photos.data(e.target.value); }
   async function ctrl(text) { await ph.ctrl.writeValueWithResponse(enc.encode(text)); }
+
+  // From the connection bar: bring the Photo card into view (its progress and the picture), then take it.
+  function snapHere() {
+    var card = bw.el('su-photo');
+    if (card) {
+      var r = card.getBoundingClientRect();
+      if (r.top < 0 || r.top > window.innerHeight * 0.5) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    return snap();
+  }
 
   async function snap() {
     if (!ph.ctrl || !photos) return bw.patch('su-photo-msg', 'Connect over Bluetooth first.');

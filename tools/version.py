@@ -41,7 +41,6 @@ TARGETS = [(p, [r'(class="pb_ver">v)%s(<)' % V, r"(Pixelbrat v)%s( ·)" % V, r'(
     ("docs/js/app.js", [r"(var VERSION = ')%s(')" % V]),
     ("docs/llms.txt", [r"(- Version )%s(,)" % V]),
     (".github/ISSUE_TEMPLATE/bug_report.yml", [r'(e\.g\. "Pixelbrat )%s( )' % V]),
-    ("docs/firmware/manifest.json", [r'("version": ")%s(")' % V]),
 ]
 
 

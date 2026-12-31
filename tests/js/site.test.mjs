@@ -86,3 +86,26 @@ test('the reference page is generated and carries every route', () => {
   const D = JSON.parse(read('js/device-data.js').match(/var data = ([\s\S]*?);\n  if \(typeof module/)[1]);
   for (const route of D.routes) assert.ok(r.includes(`<code>${route.path.replace(/&/g, '&amp;')}</code>`), route.path);
 });
+
+test('Flash page: published images are for tested boards, checked by SHA-256, at a rate CH340 boards keep up with', () => {
+  const m = JSON.parse(read('firmware/manifest.json'));
+  const py = fs.readFileSync(new URL('../../tools/site_images.py', import.meta.url), 'utf8');
+  for (const im of m.images) {
+    assert.ok(py.includes(`"${im.board}": (`), im.board + ' is in TESTED (tools/site_images.py)');
+    assert.match(im.sha256, /^[0-9a-f]{64}$/);
+    assert.ok(im.label && im.tested, im.board + ' has a label and says what it was run on');
+  }
+  const js = read('js/flash.js');
+  assert.ok(js.includes('await sha256(bytes) !== im.sha256'), 'a download is checked against the manifest');
+  const baud = +/baudrate: (\d+)/.exec(js)[1];
+  assert.ok(baud <= 460800, 'flashing at ' + baud);
+});
+
+test('Connect page: once connected, Take a photo sits in the connection bar, beside Disconnect', () => {
+  const js = read('js/setup.js');
+  const bar = js.slice(js.indexOf("bw.mount('#su-conn-ui'"), js.indexOf("bw.mount('#su-photo-ui'"));
+  assert.ok(/btn\('su-snap-top', 'Take a photo', snapHere/.test(bar), 'the bar has the photo button');
+  assert.ok(js.includes("bw.patch('su-snap-top', { hidden: !on"), 'shown only while connected');
+  assert.ok(/function snapHere\(\)[\s\S]*?return snap\(\);/.test(js), 'it takes the same photo as the card');
+  assert.ok(read('setup.html').includes('<section id="su-photo" class="ps_card"'), 'the card it scrolls to');
+});
